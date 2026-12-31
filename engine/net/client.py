@@ -21,7 +21,7 @@ class Client:
         self.reason = ""
         self.settings = None
         self.system_index = 0       # the match's star system, 1-9
-        self.players = session.names    # player number -> name
+        self.players = getattr(session, "names", {})  # player number -> name
         self.ships = {}             # object id -> msg.ShipCreate, as last told
         self.chat = []              # (player, text, team only)
         self._whole = {}            # object id -> last whole position
