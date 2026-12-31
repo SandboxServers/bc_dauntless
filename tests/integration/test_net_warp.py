@@ -235,10 +235,13 @@ def test_a_warp_cut_short_leaves_us_in_charge(game, tunnel, end):
         told.events = [("exploding", match.own_id, 2.0)]
     match.tick(time.monotonic())
     try:
-        assert _set_of(first) == "Albirea3"
+        # A restart gives a fresh ship at once; a lost one waits out its burning.
+        ship = match.player_ship
+        assert (ship is not first) == (end == "restart")
+        assert _set_of(ship) == "Albirea3"
         assert App.g_kSetManager.get_explicit_rendered_set() is match.set
-        assert not dash.is_dashing(first)
-        assert first.GetWarpEngineSubsystem().GetWarpSequence() is None
+        assert not dash.is_dashing(ship)
+        assert ship.GetWarpEngineSubsystem().GetWarpSequence() is None
         # Nothing of the old warp happens later.
         _run(match, 45.0)
         here = _set_of(match.player_ship)
