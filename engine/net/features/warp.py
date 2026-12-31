@@ -1,0 +1,421 @@
+# Written from OpenBC (GPL-3.0-or-later): its protocol docs, server code and recordings
+"""Warp in a match.
+
+Our own ship: the engine flies the warp as it does anywhere (tunnel or dash).
+Once the ship has left at warp the host is told where to and for how long
+(0x10); any other change of region is told the same way, with no time, so the
+host's idea of where we are cannot stay wrong.
+
+The others: 0x10 takes a ship out of sight, 0x1F (the host's, when the warp is
+over) puts it in its region. A ship is kept in the engine's set of the region
+it is in, so one somewhere else is not shown and cannot be targeted.
+
+0x10: [10][class 0x812A][event 0x8000EC][source 0][ship][len u8]
+      [region module][x f32][y f32][z f32][warp time f32]
+0x1F: [1F][ship][len i32][region name, its end counted][00]
+"""
+
+import logging
+import math
+import random
+
+from engine.net import messages as msg
+from engine.net.codec import CodecError, Reader, Writer
+
+START_WARP, ENTER_SET = 0x10, 0x1F
+
+# The host lets a ship out of warp this long after the warp time it was told
+# (openbc-server, as measured of the original's).
+HOST_BESIDES_S = 3.55
+# Late is harmless (our positions place us); early would have the host put us
+# in the region before we are there.
+LATE_S = 1.0
+DASH_FLIGHT_S = 10.0        # the engine's in-system flight, about
+
+ELSEWHERE = "NetWarp"       # our set for ships between places
+TRANSIT = "warp"            # the engine's set for our own ship in the tunnel
+# The maps of several regions, by the game's system script.
+REGIONS = {"Albirea": ("Albirea1", "Albirea2", "Albirea3"),
+           "Poseidon": ("Poseidon1", "Poseidon2")}
+ARRIVAL = "Player Start"
+
+_log = logging.getLogger(__name__)
+
+
+# -- the messages ------------------------------------------------------------
+
+def start_warp(ship_id: int, module: str, point, seconds: float) -> bytes:
+    name = module.encode("latin-1")[:127]
+    w = Writer().u8(START_WARP).i32(0x812A).i32(0x8000EC).i32(0).i32(ship_id)
+    w.u8(len(name)).raw(name)
+    for v in point:
+        w.f32(v)
+    return w.f32(seconds).bytes()
+
+
+def parse_start_warp(m: bytes):
+    """(ship id, region name, arrival point, warp time)"""
+    r = Reader(m)
+    r.raw(13)
+    ship_id = r.i32()
+    module = r.raw(r.u8()).decode("latin-1")
+    point = (r.f32(), r.f32(), r.f32())
+    seconds = r.f32()
+    if not all(math.isfinite(v) for v in point + (seconds,)):
+        raise CodecError("a warp with a number that is none")
+    return ship_id, module.rsplit(".", 1)[-1], point, seconds
+
+
+def parse_enter_set(m: bytes):
+    """(ship id, region name)"""
+    r = Reader(m)
+    r.u8()
+    ship_id = r.i32()
+    name = r.raw(r.i32()).split(b"\0")[0].decode("latin-1")
+    return ship_id, name
+
+
+def _read_warp(client, m):
+    ship_id, _, point, _ = parse_start_warp(m)
+    told = client.ships.get(ship_id)
+    if told is not None:
+        told.system, told.warp_point = "", point     # "": between places
+        client.events.append(("warp_out", ship_id))
+
+
+def _read_arrival(client, m):
+    ship_id, region = parse_enter_set(m)
+    told = client.ships.get(ship_id)
+    if told is not None and region:
+        told.system = region
+        client.events.append(("arrived", ship_id))
+
+
+MESSAGES = {START_WARP: _read_warp, ENTER_SET: _read_arrival}
+
+
+# -- the match ---------------------------------------------------------------
+
+_ship = None            # our ship, as last looked at
+_believed = ""          # the region the host has us in
+_menus = None           # the map the course menus were built for
+
+
+def started(world, mission):
+    global _ship, _believed, _menus
+    _ship, _believed, _menus = None, "", None
+    _watch_restarts(world.client)
+    _offer_courses(world)
+
+
+def stopped():
+    global _ship, _believed, _menus
+    _ship, _believed, _menus = None, "", None
+
+
+def _watch_restarts(client):
+    """A restart is another part's message to read; we only need to know of it,
+    ahead of what that part does."""
+    read = client._handle
+
+    def handle(m):
+        if m[:1] == bytes([msg.RESTART]):
+            client.events.append(("warp_restart",))
+        read(m)
+
+    client._handle = handle
+
+
+def _offer_courses(world):
+    """The Set Course menu and the regions of a map that has several."""
+    global _menus
+    import importlib
+    from engine.net import world as net_world
+
+    _menus = world.client.system_index
+    system = _system_script(_menus)
+    if system not in REGIONS:
+        return
+    try:
+        importlib.import_module("Systems.%s.%s" % (system, system)).CreateMenus()
+    except Exception:
+        _log.exception("no course menu for %s", system)
+    for name in REGIONS[system]:
+        _scatter(net_world.load_region(name))
+
+
+def _system_script(index):
+    import Multiplayer.SpeciesToSystem as species_to_system
+    if index and 0 < index < species_to_system.MAX_SYSTEMS:
+        return species_to_system.kSpeciesTuple[index][1]
+    return None
+
+
+def _scatter(pSet):
+    """Somewhere new to arrive in a region, so that two who warp there do not
+    come out in one another."""
+    from engine.net.world import SPAWN_RANGE
+    at = tuple(random.uniform(-SPAWN_RANGE, SPAWN_RANGE) for _ in range(3))
+    _waypoint(pSet, ARRIVAL, at)
+
+
+def _waypoint(pSet, name, at):
+    import App
+    point = App.Waypoint_Cast(pSet.GetObject(name))
+    if point is None:
+        point = App.Waypoint_Create(name, pSet.GetName(), None)
+        point.SetStatic(1)
+        point.SetNavPoint(0)
+    point.SetTranslateXYZ(*at)
+    point.Update(0)
+    return point
+
+
+def _set_name(pShip):
+    pSet = pShip.GetContainingSet()
+    return pSet.GetName() if pSet is not None else ""
+
+
+def _region(name):
+    """The engine set of a region; the set for nowhere for ""."""
+    import App
+    from engine.net import world as net_world
+    if name:
+        return net_world.load_region(name)
+    pSet = App.g_kSetManager.GetSet(ELSEWHERE)
+    if pSet is None:
+        pSet = App.SetClass_Create()
+        App.g_kSetManager.AddSet(pSet, ELSEWHERE)
+    return pSet
+
+
+def _move(pShip, pSet):
+    old = pShip.GetContainingSet()
+    if old is None or old is pSet:
+        return
+    name, again = pShip.GetName(), 1
+    base = name
+    while pSet.GetObject(name) is not None:
+        again += 1
+        name = "%s %d" % (base, again)
+    old.RemoveObjectFromSet(base)
+    pSet.AddObjectToSet(pShip, name)
+
+
+# -- the others ----------------------------------------------------------------
+
+def _warp_out(world, event):
+    from engine.appc import warp
+    pShip = world.ships.get(event[1])
+    if pShip is None:
+        return
+    warp._flash_npc_departure(pShip)        # where we can see it go
+    _move(pShip, _region(""))
+
+
+def _arrived(world, event):
+    from engine.appc import warp
+    pShip = world.ships.get(event[1])
+    told = world.client.ships.get(event[1])
+    point = getattr(told, "warp_point", None)
+    if pShip is None or point is None:
+        return                      # tick() puts it where it is said to be
+    try:
+        pSet = _region(told.system)
+    except Exception:
+        _log.exception("no region %r", told.system)
+        return
+    told.position, told.speed, told.warp_point = point, 0.0, None
+    world.client._whole[told.object_id] = point
+    _move(pShip, pSet)
+    forward, up = msg.axes(told.rotation)
+    name = "net arrival %x" % told.object_id
+    mark = _waypoint(pSet, name, point)
+    mark.AlignToVectors(_point(forward), _point(up))
+    mark.Update(0)
+    pShip.PlaceObjectByName(name)
+    pShip.SetVelocity(_point((0.0, 0.0, 0.0)))
+    pShip.UpdateNodeOnly()
+    warp._begin_npc_arrival(pShip, pSet, name)      # slides in, with a flash
+
+
+def _point(v):
+    import App
+    p = App.TGPoint3()
+    p.SetXYZ(*v)
+    return p
+
+
+def _keep_places(world):
+    """Every other ship in the set of the region it is said to be in: those who
+    joined us elsewhere, and those made anew."""
+    for object_id, pShip in world.ships.items():
+        told = world.client.ships.get(object_id)
+        if told is None:
+            continue
+        here = _set_name(pShip)
+        want = told.system or ELSEWHERE
+        if not here or here == want:
+            continue
+        try:
+            _move(pShip, _region(told.system))
+        except Exception:
+            _log.exception("no region %r", told.system)
+            continue
+        if told.system:
+            world._place(pShip, told)
+
+
+# -- us -----------------------------------------------------------------------
+
+def _sequence(pShip):
+    engine = pShip.GetWarpEngineSubsystem()
+    return engine.GetWarpSequence() if engine is not None else None
+
+
+def _departure(player):
+    """(region name, module, arrival point, seconds still to fly) once our ship
+    has left at warp for another region, else None."""
+    from engine.appc import warp_state
+    from engine.appc.subsystems import WarpEngineSubsystem
+    dash = player.__dict__.get("_dash")
+    if dash is not None:
+        dest = dash.__dict__.get("dest_set")
+        mark = dash.__dict__.get("waypoint")
+        if dest is None or mark is None \
+                or warp_state.get_state(player) != WarpEngineSubsystem.WES_WARPING:
+            return None
+        return (dest.GetName(), dest.GetRegionModule(),
+                _xyz(mark.GetWorldLocation()), DASH_FLIGHT_S)
+
+    seq = _sequence(player)
+    if seq is None or _set_name(player) != TRANSIT:
+        return None
+    dest = seq.GetDestinationSet()
+    module = seq.GetDestination()
+    if not module:
+        return None
+    from engine import warp_vfx
+    from engine.systems import arrival_points
+    point, name = (0.0, 0.0, 0.0), module.rsplit(".", 1)[-1]
+    if dest is not None:
+        mark = dest.GetObject(
+            arrival_points.placement_in(dest, seq.GetPlacementName()))
+        if mark is not None:
+            point = _xyz(mark.GetWorldLocation())
+    vfx = warp_vfx.get()
+    seconds = getattr(vfx, "_t_transit", 0.0) if vfx.is_active() else 0.0
+    return name, module, point, seconds
+
+
+def _xyz(v):
+    return (v.x, v.y, v.z)
+
+
+def _tell_host(world, module, point, seconds):
+    wait = min(60.0, max(0.0, seconds + LATE_S - HOST_BESIDES_S)) if seconds else 0.0
+    world.client.session.send(start_warp(world.own_id, module, point, wait))
+
+
+def _own(world):
+    global _believed
+    from engine.appc import dash
+    player = world.player_ship
+    here = _set_name(player)
+    leaving = _departure(player)
+    if leaving is not None:
+        name, module, point, seconds = leaving
+        if name != _believed:
+            _tell_host(world, module, point, seconds)
+            _believed = name
+        return
+    # Between places, or on the way to leaving: nothing to tell yet.
+    if not here or here == TRANSIT or here == _believed \
+            or dash.is_dashing(player) or _sequence(player) is not None:
+        return
+    pSet = player.GetContainingSet()
+    module = pSet.GetRegionModule()
+    if module:
+        _tell_host(world, module, _xyz(player.GetWorldLocation()), 0.0)
+        _believed = here
+        _scatter(pSet)
+
+
+def _render(pSet):
+    import App
+    from engine.appc import warp
+    if App.g_kSetManager.get_explicit_rendered_set() is pSet:
+        return
+    App.g_kSetManager.MakeRenderedSet(pSet.GetName())
+    if warp._realize_hook is not None:
+        warp._realize_hook(pSet)
+
+
+def abort(world):
+    """Call off our warp, wherever it has got to: the ship is lost, or the
+    round is being started again. A ship caught in the tunnel is put back in
+    the match's first region."""
+    from engine.appc import dash, warp_state
+    player = _ship
+    if player is None:
+        return
+    seq = _sequence(player)
+    if seq is None and not dash.is_dashing(player) \
+            and _set_name(player) != TRANSIT:
+        return
+    if dash.is_dashing(player):
+        dash.abandon(player)
+    if seq is not None:
+        from engine import warp_vfx
+        seq.Abort()
+        warp_vfx.get().stop()
+        warp_state.end_flythrough(player)
+    if _set_name(player) == TRANSIT:
+        _move(player, world.set)
+    if player.GetContainingSet() is not None:
+        _render(player.GetContainingSet())
+    try:
+        from engine.bridge_officers import enable_helm_menu
+        enable_helm_menu()
+        import MissionLib
+        MissionLib.ReturnControl()
+    except Exception:
+        _log.exception("controls not given back after a warp was called off")
+
+
+def _new_ship(world):
+    """Our first ship, or the next: the host has it where it was made."""
+    global _ship, _believed
+    abort(world)
+    again = _ship is not None
+    _ship = world.player_ship
+    _believed = _set_name(_ship)
+    if again and _ship.GetContainingSet() is not None:
+        _render(_ship.GetContainingSet())
+
+
+def tick(world, now, game_time):
+    if world.client.settings is None:
+        return
+    if _menus is not None and getattr(world.client, "system_index", _menus) != _menus:
+        _offer_courses(world)       # another map
+    if world.player_ship is not _ship:
+        _new_ship(world)
+    _own(world)
+    _keep_places(world)
+
+
+def _exploding(world, event):
+    if event[1] == world.own_id:
+        abort(world)
+
+
+def _restart(world, event):
+    global _believed
+    abort(world)
+    if _ship is not None:       # the host forgets every warp with the round
+        _believed = _set_name(_ship)
+
+
+EVENTS = {"warp_out": _warp_out, "arrived": _arrived,
+          "exploding": _exploding, "warp_restart": _restart}

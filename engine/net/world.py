@@ -35,7 +35,9 @@ def region_name(system_index: int) -> str:
     """The match's region, as the game's own scripts number them."""
     import Multiplayer.SpeciesToSystem as species_to_system
     if 0 < system_index < species_to_system.MAX_SYSTEMS:
-        return species_to_system.kSpeciesTuple[system_index][1]
+        name = species_to_system.kSpeciesTuple[system_index][1]
+        # A system of several regions starts in its own default one.
+        return {"Albirea": "Albirea3", "Poseidon": "Poseidon2"}.get(name, name)
     return "Multi1"
 
 
@@ -102,7 +104,8 @@ class World:
         self._shapes.pop(object_id, None)
         pShip = self.ships.pop(object_id, None)
         if pShip is not None:
-            self.set.DeleteObjectFromSet(pShip.GetName())
+            pSet = pShip.GetContainingSet() or self.set    # it may have warped
+            pSet.DeleteObjectFromSet(pShip.GetName())
 
     # -- damage and death -----------------------------------------------------
 
