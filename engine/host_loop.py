@@ -3343,7 +3343,8 @@ def _apply_pause_menu_side_effects(pause: "_PauseMenuController",
 
 def _apply_crew_menu_side_effects(crew_menu_panel, view_mode, pause, h,
                                   quick_battle_setup_panel=None,
-                                  star_map_panel=None) -> None:
+                                  star_map_panel=None,
+                                  net_panels=()) -> None:
     """Free the mouse cursor while a crew menu (F1-F5) is open on the
     bridge, then re-lock on close.
 
@@ -3387,6 +3388,7 @@ def _apply_crew_menu_side_effects(crew_menu_panel, view_mode, pause, h,
         (quick_battle_setup_panel is not None
          and quick_battle_setup_panel.is_open())
         or (star_map_panel is not None and star_map_panel.is_open())
+        or any(p.is_open() for p in net_panels)
     )
     target = (((view_mode.is_bridge and crew_menu_panel.has_open_menu())
                or modal_open)
@@ -12433,6 +12435,11 @@ def run(mission_name: Optional[str] = None,
             # stall when the player first opens it from the XO menu.
             _prewarm_quick_battle_panel(quick_battle_setup_panel)
 
+        # Multiplayer: the join screen and the next ship after a loss.
+        from engine.net.features import screens as _net_screens
+        join_panel, next_ship_panel = _net_screens.register(
+            registry, controller, pause)
+
         from engine.ui.pause_menu import default_pause_menu
         def _quit_and_manage_mods():
             # host_main re-executes us with --mods after a normal shutdown.
@@ -12447,6 +12454,7 @@ def run(mission_name: Optional[str] = None,
             on_configuration=configuration_panel.open,
             on_resume=pause.close,
             on_quit_manage_mods=_quit_and_manage_mods,
+            on_join_server=join_panel.open,
         )
         # `registry` was created earlier (before the pause menu) so dev panels
         # could register their menu rows ahead of the snapshot; wire its legacy
@@ -12716,7 +12724,8 @@ def run(mission_name: Optional[str] = None,
                            ship_property_viewer, ai_inspector,
                            bridge_emitters,
                            configuration_panel, star_map_panel,
-                           quick_battle_setup_panel, info_box_panel]
+                           quick_battle_setup_panel, info_box_panel,
+                           join_panel, next_ship_panel]
 
         # --- Unattended profiling capture -------------------------------
         # DAUNTLESS_PROFILE_FRAMES=N runs N frames with both halves of the
@@ -12946,7 +12955,8 @@ def run(mission_name: Optional[str] = None,
                 _apply_crew_menu_side_effects(
                     crew_menu_panel, view_mode, pause, _h,
                     controller.quick_battle_setup_panel,
-                    star_map_panel)
+                    star_map_panel,
+                    net_panels=(join_panel, next_ship_panel))
                 if pause.is_open:
                     # When a settings modal is open it consumes keyboard
                     # input — pause-menu navigation would otherwise activate
@@ -13248,6 +13258,7 @@ def run(mission_name: Optional[str] = None,
                     _cursor_in_modal = _any_blocker_open((
                         star_map_panel,
                         controller.quick_battle_setup_panel,
+                        next_ship_panel, join_panel,
                     ))
                     # Orders/Maneuvers/Tactics row (#tactical-orders-host):
                     # position:fixed; top:24px; left:264px; right:24px (see

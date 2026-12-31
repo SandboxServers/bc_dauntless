@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="css/boot_notice.css">
     <link rel="stylesheet" href="css/perf_monitor.css">
     <link rel="stylesheet" href="css/net_chat.css">
+    <link rel="stylesheet" href="css/net_screens.css">
 </head>
 <body>
     <!-- Target reticle text labels (name above box, range/speed below),
@@ -240,6 +241,33 @@
          keyboard-capture contract for the rename and preset-name fields
          (cef-text-input-keyboard-capture-design §4.4), so the menu, overlay
          and toast live INSIDE the section. Reuses the cp-* modal chrome. -->
+    <section id="next-ship" class="cp-modal-layer">
+      <div class="cp-modal">
+        <div class="cp-header">Your ship was lost</div>
+        <div class="net-body">
+          <div class="net-note">Choose a ship for your next life. Esc takes the same one again.</div>
+          <div id="ns-ships" class="net-ships"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="join-server" class="cp-modal-layer" data-panel="join-server">
+      <div class="cp-modal">
+        <div class="cp-header">Join Server</div>
+        <div class="net-body">
+          <label class="net-field"><span>Address</span><input id="js-address" type="text" maxlength="80" spellcheck="false"></label>
+          <label class="net-field"><span>Player name</span><input id="js-name" type="text" maxlength="31" spellcheck="false"></label>
+          <label class="net-field"><span>Password</span><input id="js-password" type="password" maxlength="31"></label>
+          <div id="js-ships" class="net-ships"></div>
+          <div id="js-status" class="net-status"></div>
+        </div>
+        <div class="cp-footer">
+          <button class="cp-done-button" onclick="dauntlessEvent('join-server/cancel')">Cancel</button>
+          <button class="cp-done-button" id="js-join" onclick="dauntlessEvent('join-server/join')">Join</button>
+        </div>
+      </div>
+    </section>
+
     <section id="quick-battle-setup" class="cp-modal-layer" data-panel="quick-battle-setup">
       <div class="cp-modal cp-modal--large qbs-modal">
         <div class="cp-header">Quick Battle Setup</div>
@@ -1254,6 +1282,7 @@
     <script src="js/mods_screen.js"></script>
     <script src="js/boot_notice.js"></script>
     <script src="js/perf_monitor.js"></script>
+    <script src="js/net_screens.js"></script>
     <script src="js/modal_layer.js"></script>
     <!-- Chat in a match on a server (engine/net/features/chat.py). -->
     <div id="net-chat" data-panel="net-chat" hidden>
