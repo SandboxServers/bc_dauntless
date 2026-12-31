@@ -375,3 +375,17 @@ def test_a_match_warps_at_the_originals_pace_and_leaving_gives_ours_back():
     assert hop(0.0) == hop(150.0) == hop(9000.0) == 5.0
     feature._fly_at_our_own_pace()
     assert hop(150.0) == own != 5.0
+
+
+def test_a_match_has_no_shuttle_traffic_of_our_own():
+    from engine.net.features import warp as feature
+    from engine.systems import shuttle_service
+
+    feature._shuttles_again()
+    shuttle_service.set_enabled(True)
+    feature._no_shuttles()
+    feature._no_shuttles()
+    assert not shuttle_service.enabled()
+    feature._shuttles_again()
+    assert shuttle_service.enabled()
+

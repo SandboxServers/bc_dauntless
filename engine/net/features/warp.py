@@ -122,6 +122,7 @@ def started(world, mission):
     _ship, _believed, _menus = None, "", None
     _watch_restarts(world.client)
     _fly_at_match_pace()
+    _no_shuttles()
     _offer_courses(world)
 
 
@@ -130,6 +131,7 @@ def stopped():
     _ship, _believed, _menus = None, "", None
     _docking_again()
     _fly_at_our_own_pace()
+    _shuttles_again()
 
 
 # The streak's least, most, base and per-distance seconds in a match. The
@@ -152,6 +154,27 @@ def _fly_at_our_own_pace():
     for name, value in _own_pace.items():
         setattr(warp, name, value)
     _own_pace.clear()
+
+
+# Starbase 12's shuttles are traffic each game runs for itself: in a match every
+# player would have their own, to target and bump into, that nobody else sees.
+_shuttles_were_on = None
+
+
+def _no_shuttles():
+    global _shuttles_were_on
+    from engine.systems import shuttle_service
+    if _shuttles_were_on is None:
+        _shuttles_were_on = shuttle_service.enabled()
+    shuttle_service.set_enabled(False)
+
+
+def _shuttles_again():
+    global _shuttles_were_on
+    from engine.systems import shuttle_service
+    if _shuttles_were_on is not None:
+        shuttle_service.set_enabled(_shuttles_were_on)
+    _shuttles_were_on = None
 
 
 def _watch_restarts(client):

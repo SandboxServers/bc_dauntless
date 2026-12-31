@@ -193,6 +193,12 @@ def test_stations_are_there_after_a_warp(game, tmp_path, monkeypatch):
                         if o.GetName().startswith(name)]
             assert stations == [theirs[0].GetName()], stations
 
+        # No shuttle traffic of our own at the starbase, long as we may stay.
+        _run(match, 20.0)
+        assert not [o.GetName() for o in App.g_kSetManager.GetSet(
+            "Starbase12").GetClassObjectList(App.CT_SHIP)
+            if "Shuttle" in o.GetName()]
+
         # Dock is off at the starbase, and the game's own again once we leave.
         import Bridge.BridgeUtils
         import Systems.Starbase12.Starbase12_S as starbase
