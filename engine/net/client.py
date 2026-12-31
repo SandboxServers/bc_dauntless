@@ -84,6 +84,7 @@ class Client:
             self.session.send(msg.ready())
         elif opcode == msg.MATCH_SETTINGS and len(m) >= 3:
             self.system_index = m[2]
+            features.call("match_settings", self, m)
             self.state = "in game"
             self.events.append(("in game", self.system_index))
         elif opcode in (msg.CREATE, msg.CREATE_PLAYER):

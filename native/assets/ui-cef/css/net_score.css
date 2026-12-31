@@ -1,0 +1,22 @@
+/* A server match's score table (top, right of centre) and the screen at the
+   end of a round. Display only: it takes no clicks. */
+#net-score { pointer-events: none; font-family: "Antonio", sans-serif;
+  color: rgb(235, 225, 255); font-size: 13px; }
+.net-score__strip, .net-score__end { position: absolute;
+  background: rgba(10, 10, 16, 0.8); border-left: 4px solid rgb(216, 94, 86);
+  border-top-right-radius: 14px; padding: 6px 12px 8px 10px; }
+.net-score__strip { top: 12%; right: 1%; z-index: 40; min-width: 210px; }
+.net-score__end { top: 22%; left: 50%; transform: translateX(-50%); z-index: 60;
+  min-width: 34vw; font-size: 17px; text-align: center; }
+.net-score__title { font-size: 28px; text-transform: uppercase; margin-bottom: 6px; }
+.net-score__wait { margin-top: 8px; opacity: 0.7; }
+.net-score__table { width: 100%; border-collapse: collapse; }
+.net-score__table th { font-weight: normal; opacity: 0.6; }
+.net-score__table th, .net-score__table td { padding: 0 6px; text-align: right; }
+.net-score__table th:first-child, .net-score__table td:first-child { text-align: left; }
+.net-score__table tr.is-me td, .net-score__team.is-me { color: rgb(255, 204, 102); }
+.net-score__table tr.is-left td { opacity: 0.5; }
+.net-score__feed { position: absolute; top: 12%; left: 50%;
+  transform: translateX(-50%); z-index: 45; text-align: center;
+  text-shadow: 0 0 3px #000; font-size: 16px; white-space: nowrap; }
+.net-score__head { white-space: pre; }

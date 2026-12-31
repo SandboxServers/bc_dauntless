@@ -12471,6 +12471,8 @@ def run(mission_name: Optional[str] = None,
         from engine.appc.sdk_mirror_panel import SDKMirrorPanel
         sdk_mirror = SDKMirrorPanel()
         registry.register(sdk_mirror)
+        from engine.ui.net_score_panel import NetScorePanel
+        registry.register(NetScorePanel())      # draws only in a match
         _letterbox_anim = LetterboxAnimator()
         # The 3D star map IS Helm -> Set Course. It satisfies the same
         # on_course_set contract the old list panel did, so the warp button,
