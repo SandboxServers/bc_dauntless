@@ -17,6 +17,7 @@ player. It does not host.
 | `name_hash.py` | the check's name hash, with tables read from the player's own `stbc.exe` |
 | `weapons.py` | shots: ours told, the others' fired on their ships |
 | `health.py` | the host's word on systems, shields and batteries, put on the ships |
+| `features/collisions.py` | our ship's collisions, told to the host |
 | `messages.py` | the game messages read and written so far |
 | `client.py` | join flow; who and what is in the match |
 | `ship_state.py` | the ship's system list, from its hardpoints |
@@ -40,10 +41,15 @@ their movement, own movement shown to others, phasers, tractors, torpedoes and
 pulse shots both ways, health, shields and death from the host, and coming back.
 Tried against openbc-server only.
 
+Our ship's collisions are reported (`[15]`) when the match has collision damage
+on: the engine finds the contact and bounces, the host works out the damage.
+At most one report per 0.125 s for each thing touched.
+
 ## Not yet
 
 A ship selection screen after dying (you come back in the same class),
-collision reports, cloak, warp, chat display, teams, scores, round end and
+reports for a slide along another ship (the engine tells only of a closing
+contact), cloak, warp, chat display, teams, scores, round end and
 restart, a join screen, original (retail) hosts.
 
 ## Tests
