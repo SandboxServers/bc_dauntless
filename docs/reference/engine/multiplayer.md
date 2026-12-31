@@ -72,13 +72,13 @@ connects by TCP to port 28900 of openbc-server's built-in masters, one after
 another until one gives a list (master.333networks.com first), then asks each
 listed address `\status\`. `DAUNTLESS_LAN_ADDRESS`, `DAUNTLESS_LAN_PORTS`
 and `DAUNTLESS_MASTERS` replace these; `DAUNTLESS_NET_LOOPBACK_ONLY=1` (set for
-all tests) refuses anything but 127.x. Tried against openbc-server and a
-stand-in master only.
+all tests) refuses anything but 127.x. The internet list has
+been run against the real masters; the LAN search only on one machine.
 
 ## Not yet
 
-Server lists: no contact with a real master or an original host has been tried,
-the list exchange is from OpenBC's description alone, the game folder's
+Server lists: no original host and no search across a real network has been tried,
+ the game folder's
 `masterserver.txt` is not read, and the choice of list is not remembered.
 
 In the match: reports for a slide along another ship (the engine tells only of
