@@ -18,6 +18,7 @@ player. It does not host.
 | `weapons.py` | shots: ours told, the others' fired on their ships |
 | `health.py` | the host's word on systems, shields and batteries, put on the ships |
 | `messages.py` | the game messages read and written so far |
+| `features/match_flow.py` | rules, teams, scores, round end and restart, leavers; drawn by `engine/ui/net_score_panel.py` |
 | `client.py` | join flow; who and what is in the match |
 | `ship_state.py` | the ship's system list, from its hardpoints |
 | `world.py`, `mission.py` | the match in the engine, pumped once per tick from the host loop |
@@ -40,11 +41,19 @@ their movement, own movement shown to others, phasers, tractors, torpedoes and
 pulse shots both ways, health, shields and death from the host, and coming back.
 Tried against openbc-server only.
 
+A score table with the time and score limit, lines for kills and leavers, a
+screen at the end of a round, and on the host's restart a fresh ship. In team
+matches `DAUNTLESS_TEAM=1` or `2` picks the side; without it, the side with
+fewer players.
+
 ## Not yet
 
 A ship selection screen after dying (you come back in the same class),
-collision reports, cloak, warp, chat display, teams, scores, round end and
-restart, a join screen, original (retail) hosts.
+collision reports, cloak, warp, chat display, a screen to choose a team,
+team-mates shown as friendly in the target list, a button to restart (hosts
+restart by themselves; only the lowest seat may ask), telling a kill limit from
+a score limit (the host does not say: shown as points, kills in Mission5), a
+join screen, original (retail) hosts.
 
 ## Tests
 

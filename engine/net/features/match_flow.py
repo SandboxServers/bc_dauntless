@@ -1,0 +1,334 @@
+# Written from OpenBC (GPL-3.0-or-later): its round, scoring and departure docs and server code
+"""The match itself: its rules, teams, scores, the end of a round, the next
+one, and players leaving. The host decides all of it; we keep what it says.
+
+What other parts read: state(client). The client's events gain ("match over",
+reason) and ("restart",).
+
+    [35][player limit][system][minutes, 255 none]([end time i32])[limit, 255 none]
+    [36][killer i32]([kills][score])[victim][deaths][count u8] count x [player][score]
+    [37][player][kills][deaths][score]       [3F] the same, then [team u8]
+    [40][team u8][kills][score]              [41][player][team u8]
+    [38][reason i32]     [39]                [18][length i32][name]
+
+The team in a team match is DAUNTLESS_TEAM (1 or 2); without it, the side with
+fewer players.
+"""
+
+import math
+import os
+import time
+from dataclasses import dataclass
+
+from engine.net.codec import Reader, Writer
+
+SCORE_CHANGE, SCORE, END_GAME, RESTART = 0x36, 0x37, 0x38, 0x39
+TEAM_SCORE_INIT, TEAM_TOTALS, TEAM = 0x3F, 0x40, 0x41
+PLAYER_LEFT = 0x18
+
+_TEAM_MAPS = ("Mission2", "Mission3", "Mission5")
+_STARBASE_MAP = "Mission5"      # its limit counts the defenders' kills
+REASONS = {0: "The game is over", 1: "Time expired", 2: "Frag limit reached",
+           3: "Score limit reached", 4: "Starbase destroyed",
+           5: "Borg destroyed", 6: "Enterprise destroyed"}
+NOTICE_S = 8.0
+NOTICE_MAX = 4
+
+_clock = time.monotonic
+
+
+@dataclass
+class Score:
+    kills: int = 0
+    deaths: int = 0
+    score: int = 0
+
+
+class Match:
+    """One match as the host has told it. Teams are 0 and 1, None for none."""
+
+    def __init__(self):
+        self.player_limit = 0
+        self.minutes = None         # the time limit, or None
+        self.end_time = None        # game seconds, with a time limit
+        self.limit = None           # tens of thousands of points (kills: Mission5)
+        self.team_mode = False
+        self.starbase = False
+        self.team = None            # ours
+        self.teams = {}             # player number -> team
+        self.scores = {}            # player number -> Score
+        self.totals = [(0, 0), (0, 0)]      # (kills, score) of each team
+        self.over = None            # the reason the round ended, while it has
+        self.rounds = 0             # restarts seen
+        self._notices = []          # (until, text)
+        self._game_start = (0.0, 0.0)       # (game time, our clock then)
+
+    def game_time(self) -> float:
+        then, at = self._game_start
+        return then + _clock() - at
+
+    def time_left(self):
+        """Seconds, or None without a time limit."""
+        if self.end_time is None:
+            return None
+        if self.over is not None:
+            return 0.0
+        return max(0.0, self.end_time - self.game_time())
+
+    def notice(self, text: str):
+        self._notices = (self._notices + [(_clock() + NOTICE_S, text)])[-NOTICE_MAX:]
+
+    def notices(self) -> list:
+        now = _clock()
+        return [text for until, text in self._notices if until > now]
+
+
+def state(client) -> Match:
+    match = getattr(client, "match", None)
+    if match is None:
+        match = client.match = Match()
+    return match
+
+
+def name_of(client, player: int) -> str:
+    """A player's name, from their introduction, else from their ship."""
+    if player == client.player and client.session.name:
+        return client.session.name
+    name = getattr(client, "players", {}).get(player)
+    if name:
+        return name
+    for ship in client.ships.values():
+        if ship.player == player:
+            return ship.name
+    return "Player %d" % player
+
+
+def rows(client) -> list:
+    """The score table, best first: a dict per player. Those who have left are
+    listed only while they have something on the board."""
+    match = state(client)
+    gone = getattr(client.session, "gone", set())
+    present = set(getattr(client, "players", {})) - gone
+    present.update(s.player for s in client.ships.values() if s.player)
+    if client.player:
+        present.add(client.player)
+    out = []
+    for player in present | set(match.scores):
+        if player < 2:              # 0: nobody; 1: the server
+            continue
+        score = match.scores.get(player, Score())
+        left = player not in present
+        if left and (player not in getattr(client, "players", {})
+                     or not (score.kills or score.deaths or score.score)):
+            continue
+        out.append({"player": player, "name": name_of(client, player),
+                    "team": match.teams.get(player), "kills": score.kills,
+                    "deaths": score.deaths, "score": score.score,
+                    "me": player == client.player, "left": left})
+    out.sort(key=lambda r: (-r["score"], -r["kills"], r["deaths"], r["player"]))
+    return out
+
+
+# -- teams --------------------------------------------------------------------
+
+def team_message(player: int, team: int) -> bytes:
+    return Writer().u8(TEAM).i32(player).u8(team).bytes()
+
+
+def wanted_team():
+    """DAUNTLESS_TEAM, as 0 or 1; None when it names no team."""
+    value = os.environ.get("DAUNTLESS_TEAM", "").strip()
+    return {"1": 0, "2": 1}.get(value)
+
+
+def choose_team(client, team: int):
+    """Take a side and tell the host. Before our ship is made, each round."""
+    match = state(client)
+    match.team = match.teams[client.player] = team
+    client.session.send(team_message(client.player, team))
+
+
+def _join_a_team(client):
+    match = state(client)
+    if not match.team_mode:
+        return
+    team = match.team if match.team is not None else wanted_team()
+    if team is None:
+        others = [t for p, t in match.teams.items() if p != client.player]
+        team = 1 if others.count(1) < others.count(0) else 0
+    choose_team(client, team)
+
+
+# -- the host's messages ------------------------------------------------------
+
+def match_settings(client, m: bytes):
+    """The 0x35 the client has just taken."""
+    r = Reader(m)
+    r.u8()
+    match = state(client)
+    match.player_limit = r.u8()
+    r.u8()                              # the system: client.system_index
+    minutes = r.u8()
+    match.minutes = match.end_time = None
+    if minutes != 255:
+        match.minutes, match.end_time = minutes, r.i32()
+    limit = r.u8()
+    match.limit = None if limit == 255 else limit
+    settings = client.settings
+    if settings is not None:
+        match._game_start = (settings.game_time, _clock())
+        mission = settings.map_name.rsplit(".", 1)[-1]
+        match.team_mode = mission in _TEAM_MAPS
+        match.starbase = mission == _STARBASE_MAP
+
+
+def _side(value):
+    return value if value in (0, 1) else None
+
+
+def _score(client, m: bytes):
+    r = Reader(m)
+    opcode = r.u8()
+    player = r.i32()
+    score = Score(r.i32(), r.i32(), r.i32())
+    match = state(client)
+    if opcode == TEAM_SCORE_INIT:
+        match.team_mode = True
+        team = _side(r.u8())
+        if team is not None:
+            match.teams[player] = team
+        else:
+            match.teams.pop(player, None)
+    match.scores[player] = score
+
+
+def _totals(client, m: bytes):
+    r = Reader(m)
+    r.u8()
+    team = _side(r.u8())
+    totals = (r.i32(), r.i32())
+    if team is not None:
+        state(client).team_mode = True
+        state(client).totals[team] = totals
+
+
+def _team(client, m: bytes):
+    r = Reader(m)
+    r.u8()
+    player, team = r.i32(), _side(r.u8())
+    if team is None:
+        return
+    match = state(client)
+    match.teams[player] = team
+    if player == client.player:
+        match.team = team
+
+
+def _score_change(client, m: bytes):
+    r = Reader(m)
+    r.u8()
+    match = state(client)
+    killer = r.i32()
+    kills = points = 0
+    if killer:
+        kills, points = r.i32(), r.i32()
+    victim, deaths = r.i32(), r.i32()
+    others = [(r.i32(), r.i32()) for _ in range(r.u8())]
+
+    def of(player):
+        return match.scores.setdefault(player, Score())
+
+    if killer:
+        of(killer).kills, of(killer).score = kills, points
+    if victim:
+        of(victim).deaths = deaths
+    for player, total in others:
+        if player:
+            of(player).score = total
+
+    lost = name_of(client, victim) if victim else "The starbase"
+    if killer and killer != victim:
+        match.notice("%s destroyed %s" % (name_of(client, killer),
+                                          lost if victim else "the starbase"))
+    else:
+        match.notice("%s was destroyed" % lost)
+
+
+def _end(client, m: bytes):
+    r = Reader(m)
+    r.u8()
+    reason = r.i32()
+    match = state(client)
+    if match.over is None:              # the host may say it again
+        client.events.append(("match over", reason))
+    match.over = reason
+
+
+def _restart(client, m: bytes):
+    match = state(client)
+    match.over = None
+    match.rounds += 1
+    match.scores.clear()
+    match.teams.clear()                 # the host has forgotten them too
+    match.totals = [(0, 0), (0, 0)]
+    match._notices = []
+    if match.minutes is not None:
+        match.end_time = int(match.game_time()) + match.minutes * 60
+    client.ships.clear()                # every ship of the round is gone
+    if match.team is not None:
+        _join_a_team(client)            # before the new ship is made
+    client.events.append(("restart",))
+
+
+def _left(client, m: bytes):
+    r = Reader(m)
+    r.u8()
+    name = r.raw(r.i32()).decode("latin-1").rstrip("\0")
+    state(client).notice("%s has left the game" % name)
+
+
+def request_restart(client):
+    """The host takes this from the player in the lowest seat only."""
+    client.session.send(bytes([RESTART]))
+
+
+MESSAGES = {SCORE_CHANGE: _score_change, SCORE: _score, END_GAME: _end,
+            RESTART: _restart, TEAM_SCORE_INIT: _score, TEAM_TOTALS: _totals,
+            TEAM: _team, PLAYER_LEFT: _left}
+
+
+# -- in the engine ------------------------------------------------------------
+
+def _clear_the_others(world):
+    for object_id in list(world.ships):
+        world._remove(object_id)
+
+
+def _over(world, event=None):
+    """The round has ended: the others' ships go, and we stop saying where we
+    are or shooting, until the next round. A lost ship does not come back."""
+    from engine.net import weapons
+    _clear_the_others(world)
+    weapons.active = None
+    world.weapons.held.clear()
+    world._back_at = math.inf
+
+
+def _new_round(world, event=None):
+    """Everybody starts again: a fresh ship for us, now."""
+    _clear_the_others(world)
+    world.weapons.held.clear()
+    if world.own_id:
+        world._back_at = -math.inf
+
+
+EVENTS = {"match over": _over, "restart": _new_round}
+
+
+def started(world, mission):
+    client = world.client
+    if getattr(client, "match", None) is None:
+        return
+    _join_a_team(client)
+    if client.match.over is not None:
+        _over(world)

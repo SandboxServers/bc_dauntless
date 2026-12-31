@@ -67,6 +67,8 @@ class Session:
         self.state = "idle"         # idle, connecting, connected, closed
         self.reason = ""
         self.player = 0             # player number the host gave
+        self.names = {}             # player number -> name, as introduced
+        self.gone = set()           # numbers that have left since
         self._clock = clock
         self._sock = None
         self._out = []              # transport messages for the next packet
@@ -254,9 +256,17 @@ class Session:
             if body[1] == self.player or self.state == "connecting":
                 why = BOOT_REASONS.get(body[0], "disconnected")
                 self.leave("refused: " + why)
+            else:
+                self.gone.add(body[1])
         elif kind == T_DISCONNECT or (kind == T_GOODBYE and body and
                                       body[0] in (1, self.player)):
             self.close("the host closed the connection")
+        elif kind == T_GOODBYE and body:
+            self.gone.add(body[0])
+        elif kind == T_IDENTITY and len(body) > 5:
+            self.names[body[0]] = body[5:].decode("utf-16-le", "replace") \
+                .split("\0")[0]
+            self.gone.discard(body[0])
 
     def _receive_game(self, m: bytes, got: list):
         flags = m[1] | (m[2] << 8)

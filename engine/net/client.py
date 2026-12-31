@@ -21,7 +21,7 @@ class Client:
         self.reason = ""
         self.settings = None
         self.system_index = 0       # the match's star system, 1-9
-        self.players = {}           # player number -> name
+        self.players = session.names    # player number -> name
         self.ships = {}             # object id -> msg.ShipCreate, as last told
         self.chat = []              # (player, text, team only)
         self._whole = {}            # object id -> last whole position
@@ -84,6 +84,7 @@ class Client:
             self.session.send(msg.ready())
         elif opcode == msg.MATCH_SETTINGS and len(m) >= 3:
             self.system_index = m[2]
+            features.call("match_settings", self, m)
             self.state = "in game"
             self.events.append(("in game", self.system_index))
         elif opcode in (msg.CREATE, msg.CREATE_PLAYER):
