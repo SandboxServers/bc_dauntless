@@ -67,8 +67,9 @@ def _goal_add(world, database, goal):
 
 
 def _goal_done(world, goal):
-    import MissionLib
-    MissionLib.RemoveGoal(goal)
+    # The game's MissionLib.RemoveGoal gives up without the first officer's
+    # menu of objectives; the episode keeps the list either way.
+    App.Game_GetCurrentGame().GetCurrentEpisode().RemoveGoal(goal)
 
 
 def _cutscene_end(world=None):
