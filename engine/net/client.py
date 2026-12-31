@@ -96,6 +96,11 @@ class Client:
             self.events.append(("fire", msg.parse_fire(m)))
         elif opcode == msg.STATE_UPDATE:
             self._moved(msg.parse_state(m))
+        elif opcode == msg.PYTHON_EVENT:
+            gone = msg.parse_exploding(m) if len(m) >= 25 else None
+            if gone is not None:
+                self.ships.pop(gone[0], None)
+                self.events.append(("exploding",) + gone)
         elif opcode == msg.DELETE_OBJECT and len(m) >= 5:
             object_id = Reader(m[1:]).i32()
             if self.ships.pop(object_id, None) is not None:
@@ -124,6 +129,8 @@ class Client:
         return True
 
     def _moved(self, u):
+        if u.health is not None and self._newer(u.object_id, "health", u.game_time):
+            self.events.append(("health", u.object_id, u.health))
         ship = self.ships.get(u.object_id)
         if ship is None:
             return

@@ -10,6 +10,7 @@ import socket
 import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,7 @@ import loadspacehelper
 from engine import paths
 from engine.net import messages as msg, ship_state, weapons, world
 from engine.net.client import Client
+from engine.net.codec import Reader, Writer
 from engine.net.session import Session
 
 SERVER_DIR = os.environ.get("DAUNTLESS_TEST_SERVER_DIR", "")
@@ -206,3 +208,90 @@ def test_anothers_shots_are_fired_on_their_ship(region):
     match.weapons.heard(msg.Fire(msg.TORPEDO, 0x4003FFFF + parts[tube.GetName()],
                                  match.own_id, direction=(0.0, -1.0, 0.0)))
     assert tube.GetNumReady() == before - 1, (before, tube.GetNumReady())
+
+
+def _health_block(start, *entries):
+    w = Writer().u8(start)
+    for entry in entries:
+        entry(w)
+    return Reader(w.bytes())
+
+
+def test_the_hosts_health_is_put_on_our_ship(region):
+    told = _Told()
+    told.session = _Wire()
+    ours = _ship(region)
+    match = world.World(told, region, ours, 3)
+    match.tick(1.0)
+    shape = ship_state.shape(ours)
+    kinds = [kind for kind, _, _ in shape]
+    at = kinds.index("shield")
+
+    def hull(w):
+        w.u8(51)
+
+    def shields(w):
+        w.u8(255).bit(False).raw(bytes([0, 128, 255, 255, 255, 255]))
+
+    told.events = [("health", match.own_id, _health_block(0, hull)),
+                   ("health", match.own_id, _health_block(at, shields))]
+    match.tick(1.1)
+    assert ours.GetHull().GetConditionPercentage() == pytest.approx(0.2)
+    generator = ours.GetShields()
+    assert generator.GetCurShields(0) == 0.0
+    assert generator.GetCurShields(1) == pytest.approx(
+        128 / 255 * generator.GetMaxShields(1))
+
+
+def test_the_host_blows_us_up_and_we_come_back(region):
+    from engine.appc import ship_death
+    told = _Told()
+    told.session = _Wire()
+    made = []
+
+    def new_ship():
+        if made:
+            region.DeleteObjectFromSet(made[-1].GetName())
+        made.append(_ship(region))
+        return made[-1]
+
+    told.state = "in game"
+    told.settings = SimpleNamespace(seat=1, game_time=0.0)
+    told.session.name = "Ours"
+    match = world.World(told, region, new_ship(), 3, new_ship)
+    match.tick(1.0)
+    first = match.own_id
+    told.events = [("exploding", first, 5.0)]
+    match.tick(2.0)
+    assert made[0].IsDying()
+    told.session.sent.clear()
+    match.tick(3.0)
+    assert not told.session.sent                # a wreck says nothing
+    match.tick(2.0 + 5.0 + world.BACK_AFTER_S)
+    assert match.own_id == first + world.NUMBER_STEP
+    assert match.player_ship is made[1]
+    assert msg.parse_create(told.session.sent[0]).object_id == match.own_id
+    ship_death.reset()
+
+
+def test_after_a_loss_the_new_ship_is_a_new_one(region):
+    from engine.appc import ship_death
+    from engine.core.game import Episode, Game, Mission, _set_current_game
+    from engine.net import mission
+
+    game, episode = Game(), Episode()
+    episode.SetCurrentMission(Mission())
+    game.SetCurrentEpisode(episode)
+    _set_current_game(game)
+    try:
+        first = mission.new_ship(region, "Galaxy")
+        ship_death.begin(first)                 # and still burning
+        second = mission.new_ship(region, "Galaxy")
+        assert second.GetObjID() != first.GetObjID()
+        assert not second.IsDying() and not second.IsDead()
+        for _ in range(20 * 60):
+            ship_death.advance(1 / 60)
+        assert not second.IsDead() and not App.IsNull(region.GetObject("Player"))
+    finally:
+        ship_death.reset()
+        _set_current_game(None)

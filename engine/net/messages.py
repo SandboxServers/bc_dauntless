@@ -15,6 +15,7 @@ CREATE, CREATE_PLAYER = 0x02, 0x03
 DELETE_OBJECT, PLAYER_LEFT = 0x14, 0x18
 STATE_UPDATE = 0x1C
 START_FIRING, STOP_FIRING, TORPEDO, PULSE = 0x07, 0x08, 0x19, 0x1A
+PYTHON_EVENT = 0x06
 FILE_CHECK, VERSION_REFUSED, FILE_REFUSED = 0x20, 0x23, 0x22
 READY = 0x2A
 MATCH_SETTINGS, SCORE_CHANGE, SCORE, END_GAME, RESTART = 0x35, 0x36, 0x37, 0x38, 0x39
@@ -24,6 +25,7 @@ SHIP_CLASS = 0x8008
 
 # State update flags; CLOAK is written before HEALTH.
 F_POSITION, F_OFFSET, F_FORWARD, F_UP, F_SPEED = 0x01, 0x02, 0x04, 0x08, 0x10
+F_HEALTH = 0x20
 F_HEALTH, F_CLOAK, F_POWER = 0x20, 0x40, 0x80
 
 # Our third byte of "ready": a server may read it; openbc-server knows only 'B'
@@ -168,7 +170,7 @@ class StateUpdate:
     up: tuple = None
     speed: float = None
     cloaked: bool = None
-    rest: bytes = b""           # system health and power, not read here
+    health: Reader = None       # at the health block, for parse_health
 
 
 def parse_state(m: bytes) -> StateUpdate:
@@ -191,7 +193,8 @@ def parse_state(m: bytes) -> StateUpdate:
         out.speed = r.cf16()
     if flags & F_CLOAK:
         out.cloaked = r.bit()
-    out.rest = r.raw(r.left())
+    if flags & F_HEALTH:
+        out.health = r
     return out
 
 
@@ -286,3 +289,49 @@ def parse_fire(m: bytes) -> Fire:
         if r.u8() & 0x02:
             out.target = r.i32()
     return out
+
+
+@dataclass
+class Health:
+    """One system's state, as the host tells it. Shares are 0.0 to 1.0."""
+    index: int                  # its place in the ship's system list
+    condition: float
+    children: list
+    power: float = None         # asked for; only told of others' ships
+    batteries: tuple = None     # (main, backup)
+    shields: tuple = None       # front, rear, top, bottom, left, right
+
+
+def parse_health(r: Reader, shape) -> list:
+    """[first index u8] then systems in list order, round, until the end.
+    shape: [(kind, name, [child names])] of the ship the update is of."""
+    index = r.u8()
+    if index >= len(shape):
+        raise CodecError("health of a system this ship has not")
+    out = []
+    while r.left():
+        kind, _, children = shape[index]
+        one = Health(index, r.u8() / 255.0, [r.u8() / 255.0 for _ in children])
+        if kind == "power":
+            one.batteries = (r.u8() / 255.0, r.u8() / 255.0)
+        elif kind != "hull":
+            if r.bit():
+                one.power = r.u8() / 100.0
+            if kind == "shield":
+                one.shields = tuple(r.u8() / 255.0 for _ in range(6))
+        out.append(one)
+        index = (index + 1) % len(shape)
+    return out
+
+
+def parse_exploding(m: bytes):
+    """[06][class 0x8129][event 0x4E][source][ship][killer][seconds f32]:
+    (ship id, seconds it burns), or None for another event."""
+    r = Reader(m)
+    r.u8()
+    if r.i32() != 0x8129 or r.i32() != 0x0080004E:
+        return None
+    r.i32()
+    ship_id = r.i32()
+    r.i32()
+    return ship_id, r.f32()

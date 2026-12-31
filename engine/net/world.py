@@ -11,11 +11,14 @@ import sys
 
 import App
 
-from engine.net import messages as msg, ship_state, weapons
+from engine.net import health, messages as msg, ship_state, weapons
+from engine.net.codec import CodecError
 
 SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
 SPAWN_RANGE = 60.0          # game units either side of the region's middle
+BACK_AFTER_S = 2.0          # past the end of the burning, before we return
+NUMBER_STEP = 0x80          # a next ship's id, past the parts of the last
 
 
 def _xyz(v):
@@ -50,11 +53,15 @@ def load_region(name: str):
 
 
 class World:
-    def __init__(self, client, pSet, player_ship, species: int):
+    def __init__(self, client, pSet, player_ship, species: int, new_ship=None):
+        """new_ship: makes the player's next ship after this one is lost."""
         self.client = client
         self.set = pSet
         self.player_ship = player_ship
         self.species = species
+        self.new_ship = new_ship
+        self._back_at = None        # when we return, while we are lost
+        self._shapes = {}           # host object id -> ship_state.shape()
         self.ships = {}             # host object id -> engine ship
         self.own_id = 0
         self._sent = self._whole_sent = float("-inf")
@@ -89,9 +96,51 @@ class World:
         pShip.UpdateNodeOnly()
 
     def _remove(self, object_id):
+        self._shapes.pop(object_id, None)
         pShip = self.ships.pop(object_id, None)
         if pShip is not None:
             self.set.DeleteObjectFromSet(pShip.GetName())
+
+    # -- damage and death -----------------------------------------------------
+
+    def _ship(self, object_id):
+        if object_id == self.own_id and self._back_at is None:
+            return self.player_ship
+        return self.ships.get(object_id)
+
+    def _health(self, object_id, block):
+        pShip = self._ship(object_id)
+        if pShip is None:
+            return
+        shape = self._shapes.get(object_id)
+        if shape is None:
+            shape = self._shapes[object_id] = ship_state.shape(pShip)
+        try:
+            health.apply(pShip, shape, msg.parse_health(block, shape))
+        except CodecError:
+            pass                    # a block we cannot read changes nothing
+
+    def _explode(self, object_id, seconds, now):
+        from engine.appc import ship_death
+        pShip = self._ship(object_id)
+        if pShip is None:
+            return
+        ship_death.begin(pShip)
+        if object_id == self.own_id:
+            self._back_at = now + seconds + BACK_AFTER_S
+            self.weapons.held.clear()
+        else:                       # the engine takes it away when burnt out
+            self.ships.pop(object_id)
+            self._shapes.pop(object_id, None)
+
+    def _come_back(self):
+        self._shapes.pop(self.own_id, None)
+        self.player_ship = self.new_ship()
+        self.player_ship.SetHurtable(0)
+        self._back_at, self._whole = None, None
+        self.weapons = weapons.Weapons(self)
+        weapons.active = self.weapons
+        self._spawn(self.own_id + NUMBER_STEP)
 
     # -- us -------------------------------------------------------------------
 
@@ -105,14 +154,14 @@ class World:
                               sum(a * b for a, b in zip(velocity, forward)) or 1.0)
         return position, forward, up, speed
 
-    def _spawn(self):
+    def _spawn(self, ship_id=0):
         """Enter the match: a place in the region, and tell the host."""
         where = tuple(random.uniform(-SPAWN_RANGE, SPAWN_RANGE) for _ in range(3))
         self.player_ship.SetTranslateXYZ(*where)
         self.player_ship.UpdateNodeOnly()
         position, forward, up, speed = self._pose()
         seat = self.client.settings.seat
-        self.own_id = msg.first_ship_id(seat)
+        self.own_id = ship_id or msg.first_ship_id(seat)
         self.client.session.send(msg.create_ship(msg.ShipCreate(
             self.own_id, self.species, position,
             msg.quaternion(forward, up), speed, self.client.session.name,
@@ -151,6 +200,10 @@ class World:
                     self._place(pShip, event[1])
             elif event[0] == "fire":
                 self.weapons.heard(event[1])
+            elif event[0] == "health":
+                self._health(event[1], event[2])
+            elif event[0] == "exploding":
+                self._explode(event[1], event[2], now)
             elif event[0] == "gone":
                 self._remove(event[1])
         if self.client.state != "in game":
@@ -159,5 +212,9 @@ class World:
         game_time = now + self._host_clock
         if not self.own_id:
             self._spawn()
+        if self._back_at is not None:
+            if now >= self._back_at and self.new_ship is not None:
+                self._come_back()
+            return
         self._tell(now, game_time)
         self.weapons.tell()

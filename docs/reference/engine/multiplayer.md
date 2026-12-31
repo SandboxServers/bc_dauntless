@@ -16,6 +16,7 @@ player. It does not host.
 | `file_check.py` | hashes the player's own game folder for the host's file check |
 | `name_hash.py` | the check's name hash, with tables read from the player's own `stbc.exe` |
 | `weapons.py` | shots: ours told, the others' fired on their ships |
+| `health.py` | the host's word on systems, shields and batteries, put on the ships |
 | `messages.py` | the game messages read and written so far |
 | `client.py` | join flow; who and what is in the match |
 | `ship_state.py` | the ship's system list, from its hardpoints |
@@ -36,13 +37,14 @@ the engine that runs them.
 
 Join with file checking on, lobby and match, own ship, other players' ships and
 their movement, own movement shown to others, phasers, tractors, torpedoes and
-pulse shots both ways. Tried against openbc-server only.
+pulse shots both ways, health, shields and death from the host, and coming back.
+Tried against openbc-server only.
 
 ## Not yet
 
-Health and death from the host, respawn, collision reports, cloak,
-warp, chat display, teams, scores, round end and restart, a join screen,
-original (retail) hosts.
+A ship selection screen after dying (you come back in the same class),
+collision reports, cloak, warp, chat display, teams, scores, round end and
+restart, a join screen, original (retail) hosts.
 
 ## Tests
 

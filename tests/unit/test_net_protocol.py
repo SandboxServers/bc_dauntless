@@ -199,3 +199,19 @@ def test_weapon_messages_round_trip():
     assert aimed.target == 9 and aimed.aim == pytest.approx((0.2, 0.0, 0.0), abs=0.01)
     bolt = msg.parse_fire(msg.pulse(6, 2, (1.0, 0.0, 0.0), 9))
     assert (bolt.weapon, bolt.target) == (6, 9)
+
+
+def test_health_goes_round_the_system_list_from_where_it_starts():
+    from engine.net import messages as msg
+    shape = [("hull", "Hull", []), ("shield", "Shields", []),
+             ("phaser", "Phasers", ["P1", "P2"]), ("power", "Core", [])]
+    w = Writer().u8(2)                          # from the phasers, round
+    w.u8(255).u8(0).u8(127).bit(True).u8(80)    # phasers and their two banks
+    w.u8(255).u8(255).u8(0)                     # core and batteries
+    w.u8(51)                                    # hull
+    w.u8(255).bit(False).raw(bytes([255, 0, 255, 255, 255, 255]))
+    phasers, core, hull, shields = msg.parse_health(Reader(w.bytes()), shape)
+    assert phasers.children == [0.0, 127 / 255] and phasers.power == 0.8
+    assert core.batteries == (1.0, 0.0)
+    assert (hull.index, hull.condition) == (0, 0.2)
+    assert shields.power is None and shields.shields[1] == 0.0

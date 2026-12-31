@@ -69,12 +69,26 @@ def Initialize(pMission):
                   os.environ.get("DAUNTLESS_PASSWORD", ""))
     pSet = world.load_region(world.region_name(client.system_index))
     LoadBridge.Load("SovereignBridge" if script == "Sovereign" else "GalaxyBridge")
-    pPlayer = MissionLib.CreatePlayerShip(script, pSet, "Player", "")
-    _world = world.World(client, pSet, pPlayer, species)
+    _world = world.World(client, pSet, new_ship(pSet, script), species,
+                         lambda: new_ship(pSet, script))
     weapons.active = _world.weapons
     for event_type in (App.ET_TORPEDO_FIRED, App.ET_WEAPON_FIRED):
         App.g_kEventManager.AddBroadcastPythonFuncHandler(
             event_type, pMission, "engine.net.weapons.on_fired")
+
+
+def new_ship(pSet, script):
+    """The player's ship, a fresh one if there was one before."""
+    import MissionLib
+    from engine.appc import ship_death
+
+    old = App.Game_GetCurrentGame().GetPlayer()
+    if old is not None:
+        # The game's script keeps a player who is not dead yet: our engine
+        # may still be burning the ship the host has already given up.
+        ship_death.forget(old)
+        old.SetDead()
+    return MissionLib.CreatePlayerShip(script, pSet, "Player", "")
 
 
 def tick():

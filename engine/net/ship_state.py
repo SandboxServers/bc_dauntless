@@ -81,6 +81,19 @@ def ship_properties(ship):
     return out
 
 
+def _kind_of(prop, children) -> str:
+    """A system's wire form. A weapon system's is that of what it holds."""
+    kind = _kind(prop)
+    return _kind(children[0]) if children and kind == "weapons" else kind
+
+
+def shape(ship):
+    """[(kind, name, [child names])] in the order health is told in."""
+    return [(_kind_of(prop, children), prop.GetName(),
+             [c.GetName() for c in children])
+            for prop, children in system_list(ship_properties(ship))]
+
+
 def fresh_systems(ship) -> bytes:
     """The block for a ship that has just been made: everything whole, sliders
     at 100%, cloak off, first torpedo kind, phasers on their normal setting."""
@@ -88,8 +101,7 @@ def fresh_systems(ship) -> bytes:
     for prop, children in system_list(ship_properties(ship)):
         for _ in range(1 + len(children)):
             w.u8(0xFF)
-        kind = _kind(children[0] if children and _kind(prop) == "weapons"
-                     else prop)
+        kind = _kind_of(prop, children)
         if kind == "power":
             w.u8(0xFF).u8(0xFF)                 # both batteries full
             continue
