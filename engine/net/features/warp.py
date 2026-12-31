@@ -167,7 +167,7 @@ def _offer_courses(world):
                   msg.STATION_SYSTEMS: WITH_STATIONS}.get(index)
         if listed is None:
             system = _system_script(index)
-            if system not in REGIONS:
+            if system is None:
                 continue
             listed = ((system, system, None),)
         if index == msg.STATION_SYSTEMS:
@@ -195,7 +195,7 @@ def _courses(index, listed):
                     for name in STATION_REGIONS[folder]:
                         net_world.load_region(name)
             else:
-                for name in REGIONS[folder]:
+                for name in REGIONS.get(folder, (folder,)):
                     net_world.load_region(name)
         except Exception:
             _log.exception("no course menu for %s", menu)

@@ -16,6 +16,7 @@ import App
 
 from engine import paths
 from engine.appc import warp
+from engine.appc.windows import TacticalControlWindow
 from engine.core.loop import TICK_DELTA
 from engine.net import features, messages as msg
 from engine.net.client import Client
@@ -82,6 +83,16 @@ def _trip(game, log):
 
     match = _match(game, ours)
     loop = GameLoop()
+
+    # A course to every map and system the host has, not only to where we are.
+    db = App.g_kLocalizationManager.Load("data/TGL/Bridge Menus.tgl")
+    menu = TacticalControlWindow.GetInstance().FindMenu(
+        db.GetString("Helm")).GetSubmenuW(db.GetString("Set Course"))
+    offered = [c.GetLabel().replace(" ", "").lower() for c in menu._children]
+    for name in ("Albirea", "Poseidon", "Itari", "Tevron", "XiEntrades"):
+        assert name.lower() in offered, (name, offered)
+
+    assert any(o.startswith("mregion") for o in offered), offered
 
     def our_tick():
         match.tick(time.monotonic())
