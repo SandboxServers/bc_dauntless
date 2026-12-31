@@ -54,3 +54,11 @@ def test_a_cut_message_and_an_unknown_kind_stop_nothing(monkeypatch):
     features.message(client, message(story.WORDS, "after"))
     story.tick(World(client), 0.0, 0.0)
     assert shown == ["after"]
+
+
+def test_a_story_has_no_score_table():
+    from types import SimpleNamespace
+    from engine.ui import net_score_panel
+    client = SimpleNamespace(story=[], session=None)
+    shown = net_score_panel.snapshot(client)
+    assert shown["story"] and shown["rows"] == [] and shown["over"] is None

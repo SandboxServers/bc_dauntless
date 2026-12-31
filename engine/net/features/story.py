@@ -62,14 +62,24 @@ def _line(world, database, line_id, speaker):
 def _goal_add(world, database, goal):
     import MissionLib
     episode = App.Game_GetCurrentGame().GetCurrentEpisode()
-    episode.SetDatabase(database)
+    if database:                        # else the episode has its own
+        episode.SetDatabase(database)
     MissionLib.AddGoal(goal)
+    _say_of_goal(world, "New objective", goal)
+
+
+def _say_of_goal(world, what, goal):
+    """The view from outside has no list of objectives, so it is said."""
+    database = App.Game_GetCurrentGame().GetCurrentEpisode().GetDatabase()
+    text = database.GetString(goal) if database is not None else goal
+    _words(world, "%s: %s" % (what, text.GetCString() if hasattr(text, "GetCString") else text))
 
 
 def _goal_done(world, goal):
     # The game's MissionLib.RemoveGoal gives up without the first officer's
     # menu of objectives; the episode keeps the list either way.
     App.Game_GetCurrentGame().GetCurrentEpisode().RemoveGoal(goal)
+    _say_of_goal(world, "Objective complete", goal)
 
 
 def _cutscene_end(world=None):
@@ -99,7 +109,7 @@ def _cutscene_begin(world, ship):
 
 def _words(world, text):
     import MissionLib
-    MissionLib.TextBanner(None, App.TGString(text), 0.5, 0.85, WORDS_SHOWN_S)
+    MissionLib.TextBanner(None, App.TGString(text), 0.5, 0.2, WORDS_SHOWN_S)
 
 
 SHOW = {LINE: _line, GOAL_ADD: _goal_add, GOAL_DONE: _goal_done,
