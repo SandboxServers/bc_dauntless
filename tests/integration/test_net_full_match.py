@@ -494,6 +494,28 @@ def _collision(rig, r):
     rig.face_off()
 
 
+def _refusals(phasers, target):
+    """Which of the engine's conditions for firing is not met."""
+    from engine.appc import weapon_subsystems as ws
+    sensors = phasers.GetParentShip().GetSensorSubsystem()
+    def ask(name, *args):
+        try:
+            return getattr(ws, name)(*args)
+        except Exception as error:
+            return type(error).__name__
+
+    said = {name: ask(name, phasers)
+            for name in ("_is_on", "_is_offline", "_cloak_blocks_fire",
+                         "_dewarp_blocks_fire")}
+    said["undetectable"] = target is None \
+        or ask("_target_undetectable", phasers, target)
+    said["in range"] = target is not None and phasers._can_engage(
+        phasers.GetParentShip(), target)
+    said["sensors"] = (round(sensors.GetConditionPercentage(), 2),
+                       bool(sensors.IsDisabled()))
+    return said
+
+
 def _weapons_of(rig):
     """What stands between our phasers and a shot, for a failure."""
     ours, target = rig.ours, rig.theirs()
@@ -533,6 +555,7 @@ def _kill(rig, r):
     ours.SetAlertLevel(App.ShipClass.RED_ALERT)
     ours.SetTarget(victim_ship.GetName())
     phasers = ours.GetPhaserSystem()
+    _refusals(phasers, victim_ship)     # the failure message must not fail
 
     tries = {"asked": 0, "took": 0}
 
@@ -547,7 +570,8 @@ def _kill(rig, r):
         return "our phasers kill it; asked to fire %d times, %d took; told " \
             "the host of %r; %s" % (tries["asked"], tries["took"],
                                     sorted(rig.match.weapons.held),
-                                    _weapons_of(rig))
+                                    _weapons_of(rig)) + " gates=%r" % (
+            _refusals(phasers, rig.match.ships.get(victim)),)
 
     with r.part("kill", "server"):
         rig.until(lambda: "destroyed by" in rig.log(mark[0]), mark, why, 45,
