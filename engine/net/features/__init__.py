@@ -13,7 +13,8 @@ A module here may define any of these; all are optional:
 
 import importlib
 
-NAMES = ("host_file", "cloak", "collisions", "warp", "chat", "match_flow", "screens")
+NAMES = ("host_file", "cloak", "collisions", "warp", "chat", "match_flow",
+         "screens", "story")
 
 
 def _load():
