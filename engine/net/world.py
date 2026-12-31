@@ -46,7 +46,8 @@ def load_region(name: str):
     pSet = App.g_kSetManager.GetSet(name)
     if pSet is None:
         # Multi1's script is in its own folder, Albirea3's in Albirea's.
-        folder = name if name.startswith("Multi") else name.rstrip("0123456789")
+        whole = name.startswith("Multi") or name == "Starbase12"
+        folder = name if whole else name.rstrip("0123456789")
         module = "Systems.%s.%s" % (folder, name)
         __import__(module)
         sys.modules[module].Initialize()

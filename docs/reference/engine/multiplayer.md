@@ -17,6 +17,7 @@ player. It does not host.
 | `name_hash.py` | the check's name hash, with tables read from the player's own `stbc.exe` |
 | `weapons.py` | shots: ours told, the others' fired on their ships |
 | `health.py` | the host's word on systems, shields and batteries, put on the ships |
+| `features/host_file.py` | the file a host sends its players: kept outside the game folder, never run |
 | `features/collisions.py` | our ship's collisions, told to the host |
 | `browser.py` | the LAN and Internet server lists: GameSpy queries and the master's list |
 | `messages.py` | the game messages read and written so far |
@@ -55,6 +56,13 @@ Warp between the regions of a map that has several (Albirea, Poseidon): the
 course menu, our warp told to the host, and others warping out and in. A ship in
 another region is not here to see or target.
 
+A host with every map at once gets a course to each map. A host with the
+single-player systems sends a file first and lets in only those who keep it; we
+keep it, do not run it, and offer those systems ourselves. Flown against such a
+host: eight warps across nine systems in one session, and the stations in
+Starbase 12 and Vesuvi arriving. The file's change to Dock at those stations is
+not copied.
+
 Chat (`]`) and team chat (`\`) both ways, the server's own messages, and the
 game's notices when a player joins or leaves (the host tells of a leaver only if
 they had a ship).
@@ -83,11 +91,9 @@ Server lists: no original host and no search across a real network has been trie
 
 In the match: reports for a slide along another ship (the engine tells only of
 a closing contact), a screen for choosing a team, team-mates shown as friendly,
-the restart request, shields shown switched off under a cloak, and courses for
-more than the last map on a server running all maps. Ship selection opens after
-dying, not at a new round. Original (retail) hosts have not been tried with the
-engine. Nothing of the menus, chat or scores has been seen in a build with the
-overlay.
+the restart request and shields shown switched off under a cloak. Ship selection
+opens after dying, not at a new round. Original (retail) hosts have not been
+tried with the engine.
 
 ## Tests
 

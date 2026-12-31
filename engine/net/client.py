@@ -83,6 +83,9 @@ class Client:
         elif opcode == msg.GAME_INIT:
             self.session.send(msg.ready())
         elif opcode == msg.MATCH_SETTINGS and len(m) >= 3:
+            if m[2] in msg.NOT_MAPS:    # more courses, ahead of the map
+                features.call("match_settings", self, m)
+                return
             self.system_index = m[2]
             features.call("match_settings", self, m)
             self.state = "in game"

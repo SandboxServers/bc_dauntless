@@ -39,6 +39,18 @@ REGIONS = {"Albirea": ("Albirea1", "Albirea2", "Albirea3"),
            "Poseidon": ("Poseidon1", "Poseidon2")}
 ARRIVAL = "Player Start"
 
+# A host with the single-player systems numbers its map's system 0 to players
+# who kept its file, which then loads these: (folder, menu module, first region).
+SINGLE = tuple(
+    ("DryDock", "DryDockSystem", "DryDock") if s == "DryDock" else (s, s, s + "1")
+    for s in ("Alioth", "Artrus", "Ascella", "Beol", "Biranu", "Chambana",
+              "DryDock", "Geble", "Itari", "Nepenthe", "OmegaDraconis", "Ona",
+              "Prendel", "Riha", "Savoy", "Serris", "Tevron", "Tezle",
+              "Voltair", "XiEntrades", "Yiles"))
+# ... and 250 to those a host with stations in two of them expects there.
+WITH_STATIONS = (("Starbase12", "Starbase", "Starbase12"),
+                 ("Vesuvi", "Vesuvi", "Vesuvi4"))
+
 _log = logging.getLogger(__name__)
 
 
@@ -126,22 +138,47 @@ def _watch_restarts(client):
     client._handle = handle
 
 
+def match_settings(client, m: bytes):
+    """A host with every map at once names each; we offer a course to all."""
+    client.__dict__.setdefault("maps", set()).add(m[2])
+
+
+def _maps(client):
+    return set(getattr(client, "maps", ())) | {client.system_index}
+
+
 def _offer_courses(world):
-    """The Set Course menu and the regions of a map that has several."""
+    """The Set Course menu, and the regions of every system the host has."""
     global _menus
     import importlib
+    import App
     from engine.net import world as net_world
 
-    _menus = world.client.system_index
-    system = _system_script(_menus)
-    if system not in REGIONS:
-        return
-    try:
-        importlib.import_module("Systems.%s.%s" % (system, system)).CreateMenus()
-    except Exception:
-        _log.exception("no course menu for %s", system)
-    for name in REGIONS[system]:
-        _scatter(net_world.load_region(name))
+    client = world.client
+    _menus = client.system_index
+    had = {s.GetName() for s in App.g_kSetManager.GetAllSets()}
+    for index in sorted(_maps(client)):
+        listed = {msg.SINGLE_SYSTEMS: SINGLE,
+                  msg.STATION_SYSTEMS: WITH_STATIONS}.get(index)
+        if listed is None:
+            system = _system_script(index)
+            if system not in REGIONS:
+                continue
+            listed = ((system, system, None),)
+        for folder, menu, _ in listed:
+            try:
+                module = importlib.import_module("Systems.%s.%s" % (folder, menu))
+                course = module.CreateMenus()
+                if index in msg.NOT_MAPS:
+                    course.InitializeAllSets()
+                else:
+                    for name in REGIONS[folder]:
+                        net_world.load_region(name)
+            except Exception:
+                _log.exception("no course menu for %s", menu)
+    for pSet in App.g_kSetManager.GetAllSets():
+        if pSet.GetName() not in had:
+            _scatter(pSet)
 
 
 def _system_script(index):

@@ -3,7 +3,8 @@
 A module here may define any of these; all are optional:
 
     MESSAGES = {opcode: fn(client, message)}   read a message (before the
-                                               client's own reading of it)
+                                               client's own reading of it);
+                                               False: not this part's after all
     EVENTS = {name: fn(world, event)}          show a client event in the engine
     tick(world, now, game_time)                once per tick, while in the game
     started(world, mission)                    the match has been set up
@@ -12,7 +13,7 @@ A module here may define any of these; all are optional:
 
 import importlib
 
-NAMES = ("cloak", "collisions", "warp", "chat", "match_flow", "screens")
+NAMES = ("host_file", "cloak", "collisions", "warp", "chat", "match_flow", "screens")
 
 
 def _load():
@@ -34,8 +35,8 @@ def message(client, m: bytes) -> bool:
     for module in MODULES:
         read = getattr(module, "MESSAGES", {}).get(m[0])
         if read is not None:
-            read(client, m)
-            return True
+            if read(client, m) is not False:
+                return True
     return False
 
 

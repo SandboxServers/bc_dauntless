@@ -502,7 +502,11 @@ def _weapons_of(rig):
              for i in range(phasers.GetNumChildSubsystems())]
     at = ours.GetWorldLocation()
     to = target.GetWorldLocation() if target is not None else None
-    return "alert=%s banks=%s target at %r, us at %r, %s" % (
+    return "system %r condition %.2f disabled=%s on=%s power=%r; alert=%s " \
+        "banks=%s target at %r, us at %r, %s" % (
+        phasers.GetName(), phasers.GetConditionPercentage(),
+        bool(phasers.IsDisabled()), bool(phasers.IsOn()),
+        round(phasers.GetNormalPowerPercentage(), 2),
         ours.GetAlertLevel(),
         [(b.GetName(), round(b.GetConditionPercentage(), 2),
           round(b.GetChargeLevel(), 2), bool(b.IsDisabled())) for b in banks],
