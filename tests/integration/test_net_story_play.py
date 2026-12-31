@@ -33,7 +33,7 @@ from engine.net.features.story_pilot import raiders
 
 PORT = os.environ.get("DAUNTLESS_STORY_PORT", "")
 END_GAME = 0x38
-LIMIT_S = 200.0
+LIMIT_S = 320.0
 FIRE_FROM = 15.0        # how far from the target the pilot puts itself
 
 

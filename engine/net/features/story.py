@@ -25,9 +25,11 @@ LINE, GOAL_ADD, GOAL_DONE, CUTSCENE, CUTSCENE_END, WORDS = 1, 2, 3, 4, 5, 6
 CAMERA = "StoryCam"
 LINE_PRIORITY = 2
 WORDS_SHOWN_S = 6.0
+CUTSCENE_LIMIT_S = 30.0     # the camera comes back even if the end is never told
 
 _world = None
 _cutscene = None            # the name of the set, while one plays
+_watched = None             # (the ship looked at, when the camera comes back at the latest)
 
 
 def parse(m: bytes):
@@ -94,14 +96,15 @@ def _cutscene_end(world=None):
 
 
 def _cutscene_begin(world, ship):
-    global _cutscene
+    global _cutscene, _watched
     import Actions.CameraScriptActions as camera
     import MissionLib
     _cutscene_end()
     name = world.set.GetName()
     if world.set.GetObject(ship) is None:
-        return                          # not here: there is nothing to look at
-    _cutscene = name
+        print("[net story] no cutscene: there is no %r here to look at" % ship)
+        return
+    _cutscene, _watched = name, (ship, None)
     MissionLib.StartCutscene(None)
     camera.CutsceneCameraBegin(None, name, CAMERA)
     camera.TargetWatch(None, name, world.player_ship.GetName(), ship)
@@ -119,7 +122,22 @@ SHOW = {LINE: _line, GOAL_ADD: _goal_add, GOAL_DONE: _goal_done,
 MESSAGES = {STORY: _read}
 
 
+def _give_back(world, now):
+    """The camera is the player's again once what it looks at is gone, or in time."""
+    global _watched
+    if _cutscene is None:
+        return
+    ship, until = _watched
+    if until is None:
+        _watched = (ship, until) = (ship, now + CUTSCENE_LIMIT_S)
+    gone = world.set.GetObject(ship) is None
+    if gone or now >= until:
+        print("[net story] cutscene ended here: %s" % ("%r is gone" % ship if gone else "no end was told"))
+        _cutscene_end()
+
+
 def tick(world, now, game_time):
+    _give_back(world, now)
     waiting = getattr(world.client, "story_waiting", None)
     while waiting:
         kind, texts = waiting.pop(0)

@@ -1,6 +1,8 @@
 # Written for OpenBC (GPL-3.0-or-later)
 """engine/net/features/story: what the server's story messages ask for."""
 
+import pytest
+
 from engine.net import features
 from engine.net.features import story
 
@@ -62,3 +64,16 @@ def test_a_story_has_no_score_table():
     client = SimpleNamespace(story=[], session=None)
     shown = net_score_panel.snapshot(client)
     assert shown["story"] and shown["rows"] == [] and shown["over"] is None
+
+
+@pytest.mark.parametrize("there, now, ended", [(True, 10.0, False), (False, 10.0, True),
+                                               (True, 41.0, True)])
+def test_the_camera_is_given_back(monkeypatch, there, now, ended):
+    from types import SimpleNamespace
+    ends = []
+    monkeypatch.setattr(story, "_cutscene", "Here")
+    monkeypatch.setattr(story, "_watched", ("Ship", 40.0))
+    monkeypatch.setattr(story, "_cutscene_end", lambda world=None: ends.append(1))
+    world = SimpleNamespace(set=SimpleNamespace(GetObject=lambda name: object() if there else None))
+    story._give_back(world, now)
+    assert bool(ends) == ended

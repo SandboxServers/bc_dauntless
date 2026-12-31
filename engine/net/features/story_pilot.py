@@ -71,7 +71,7 @@ def _picture(world):
         from engine.appc.top_window import TopWindow_GetTopWindow
         TopWindow_GetTopWindow().ForceTacticalVisible()
     if now >= _state.get("picture_at", first + 2.0):
-        _state["picture_at"] = now + 2.0
+        _state["picture_at"] = now + float(os.environ.get("DAUNTLESS_STORY_EVERY", "2"))
         from engine.net.features import story
         cut = story._cutscene
         renderer.request_frame_png("%s/%05.1f%s.png" % (SHOTS, now - first, "-cut" if cut else ""))
