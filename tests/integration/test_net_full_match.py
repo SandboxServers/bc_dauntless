@@ -477,9 +477,10 @@ def _collision(rig, r):
     mark = rig.mark()
     ours = rig.ours
     hull = ours.GetHull().GetConditionPercentage()
-    # Nose into the other ship, closing at 5 a second.
+    # Nose into the other ship: a slow bump, so that our weapons survive it
+    # for the steps that follow.
     ours.SetTranslateXYZ(0.0, THEIR_AT[1] - 1.5 * RADIUS, 0.0)
-    ours.SetVelocity(_vector(0.0, 5.0, 0.0))
+    ours.SetVelocity(_vector(0.0, 0.5, 0.0))
     ours.UpdateNodeOnly()
     for ship in (ours, rig.theirs()):
         _h.part_resolve(ship)           # posed by hand, not by a tick
@@ -515,7 +516,10 @@ def _kill(rig, r):
 
     with r.part("kill", "server"):
         rig.until(lambda: "destroyed by" in rig.log(mark[0]), mark,
-                  "our phasers kill it", 45, each=shoot)
+                  "our phasers kill it; before firing they were at %.2f of "
+                  "their strength, disabled=%s" % (
+                      phasers.GetConditionPercentage(),
+                      bool(phasers.IsDisabled())), 45, each=shoot)
         rig.logged(mark, "Alpha destroyed by phasers from Kirk")
     phasers.StopFiring()
     them.alive = False
