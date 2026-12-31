@@ -15,6 +15,7 @@ it is in, so one somewhere else is not shown and cannot be targeted.
 0x1F: [1F][ship][len i32][region name, its end counted][00]
 """
 
+import contextlib
 import logging
 import math
 import random
@@ -50,8 +51,11 @@ SINGLE = tuple(
 # ... and 250 to those a host with stations in two of them expects there.
 WITH_STATIONS = (("Starbase12", "Starbase", "Starbase12"),
                  ("Vesuvi", "Vesuvi", "Vesuvi4"))
+STATION_REGIONS = {"Starbase12": ("Starbase12",),
+                   "Vesuvi": ("Vesuvi5", "Vesuvi6")}
 
 _log = logging.getLogger(__name__)
+_replaced = {}              # (module, name) -> the game's own function
 
 
 # -- the messages ------------------------------------------------------------
@@ -123,6 +127,7 @@ def started(world, mission):
 def stopped():
     global _ship, _believed, _menus
     _ship, _believed, _menus = None, "", None
+    _docking_again()
 
 
 def _watch_restarts(client):
@@ -165,20 +170,71 @@ def _offer_courses(world):
             if system not in REGIONS:
                 continue
             listed = ((system, system, None),)
-        for folder, menu, _ in listed:
-            try:
-                module = importlib.import_module("Systems.%s.%s" % (folder, menu))
-                course = module.CreateMenus()
-                if index in msg.NOT_MAPS:
-                    course.InitializeAllSets()
-                else:
-                    for name in REGIONS[folder]:
-                        net_world.load_region(name)
-            except Exception:
-                _log.exception("no course menu for %s", menu)
+        if index == msg.STATION_SYSTEMS:
+            with _without_their_own_ships():
+                _courses(index, listed)
+            _no_docking()
+        else:
+            _courses(index, listed)
     for pSet in App.g_kSetManager.GetAllSets():
         if pSet.GetName() not in had:
             _scatter(pSet)
+
+
+def _courses(index, listed):
+    import importlib
+    from engine.net import world as net_world
+
+    for folder, menu, first in listed:
+        try:
+            module = importlib.import_module("Systems.%s.%s" % (folder, menu))
+            course = module.CreateMenus()
+            if index in msg.NOT_MAPS:
+                course.InitializeAllSets()
+                if index == msg.STATION_SYSTEMS:
+                    for name in STATION_REGIONS[folder]:
+                        net_world.load_region(name)
+            else:
+                for name in REGIONS[folder]:
+                    net_world.load_region(name)
+        except Exception:
+            _log.exception("no course menu for %s", menu)
+
+
+@contextlib.contextmanager
+def _without_their_own_ships():
+    """The host brings the stations there; the regions' scripts would make
+    their own beside them."""
+    import loadspacehelper
+    made = loadspacehelper.CreateShip
+    loadspacehelper.CreateShip = lambda *args, **kwargs: None
+    try:
+        yield
+    finally:
+        loadspacehelper.CreateShip = made
+
+
+def _no_docking():
+    """Docking would repair us in our game alone: the button stays off at the
+    host's starbase, until the match is left."""
+    import Bridge.BridgeUtils
+    import Systems.Starbase12.Starbase12_S as starbase
+
+    def arrive():
+        button = Bridge.BridgeUtils.GetDockButton()
+        if button:
+            button.SetDisabled()
+
+    for name, ours in (("SetupGraffSet", arrive),
+                       ("ExitSet", lambda *args: None)):
+        _replaced.setdefault((starbase, name), getattr(starbase, name))
+        setattr(starbase, name, ours)
+
+
+def _docking_again():
+    for (module, name), function in _replaced.items():
+        setattr(module, name, function)
+    _replaced.clear()
 
 
 def _system_script(index):

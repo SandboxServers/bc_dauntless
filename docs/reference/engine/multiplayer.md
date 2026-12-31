@@ -60,8 +60,9 @@ A host with every map at once gets a course to each map. A host with the
 single-player systems sends a file first and lets in only those who keep it; we
 keep it, do not run it, and offer those systems ourselves. Flown against such a
 host: eight warps across nine systems in one session, and the stations in
-Starbase 12 and Vesuvi arriving. The file's change to Dock at those stations is
-not copied.
+Starbase 12 and Vesuvi arriving. As the file does, we keep Dock off there while
+in the match, and load Vesuvi 5 and 6 without the stations of their own, which
+the host brings.
 
 Chat (`]`) and team chat (`\`) both ways, the server's own messages, and the
 game's notices when a player joins or leaves (the host tells of a leaver only if

@@ -17,7 +17,7 @@ import App
 from engine import paths
 from engine.appc import warp
 from engine.core.loop import TICK_DELTA
-from engine.net import messages as msg
+from engine.net import features, messages as msg
 from engine.net.client import Client
 from engine.net.features import host_file, warp as net_warp
 from engine.net.session import Session
@@ -169,6 +169,38 @@ def test_stations_are_there_after_a_warp(game, tmp_path, monkeypatch):
         print("stations", [(s.GetName(), _set_of(s))
                            for s in match.ships.values()])
         assert any(_set_of(s) == "Starbase12" for s in match.ships.values())
+
+        # One of each station, the host's: none of the regions' own beside it.
+        for region, name in (("Vesuvi5", "GekiStation"),
+                             ("Vesuvi6", "Facility")):
+            here = App.g_kSetManager.GetSet(region)
+            assert here is not None, region
+            theirs = [s for s in match.ships.values() if _set_of(s) == region]
+            assert len(theirs) == 1, (region, [s.GetName() for s in theirs])
+            stations = [o.GetName() for o in
+                        here.GetClassObjectList(App.CT_SHIP)
+                        if o.GetName().startswith(name)]
+            assert stations == [theirs[0].GetName()], stations
+
+        # Dock is off at the starbase, and the game's own again once we leave.
+        import Bridge.BridgeUtils
+        import Systems.Starbase12.Starbase12_S as starbase
+        pressed = []
+
+        class _Button:
+            def SetDisabled(self):
+                pressed.append("off")
+
+            def SetEnabled(self):
+                pressed.append("on")
+
+        monkeypatch.setattr(Bridge.BridgeUtils, "GetDockButton", _Button)
+        starbase.SetupGraffSet()
+        assert pressed == ["off"], pressed
+        ours = starbase.SetupGraffSet
+        features.call("stopped")
+        assert starbase.SetupGraffSet is not ours   # the game's own again
+        assert starbase.SetupGraffSet.__module__ == starbase.__name__
         c.leave()
     finally:
         proc.kill()
