@@ -59,6 +59,7 @@ ASSETS = Path(__file__).resolve().parents[2] / "native" / "assets" / "ui-cef"
 OVERLAY_ROOTS = (
     "ai-inspector-panel",
     "configuration-panel",
+    "join-server",
     "developer-options-panel",
     "mission-picker",
     "quick-battle-setup",

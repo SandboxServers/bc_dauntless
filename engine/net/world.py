@@ -61,6 +61,7 @@ class World:
         self.species = species
         self.new_ship = new_ship
         self._back_at = None        # when we return, while we are lost
+        self.may_return = None      # a screen may hold us back a while
         self._shapes = {}           # host object id -> ship_state.shape()
         self.ships = {}             # host object id -> engine ship
         self.own_id = 0
@@ -217,7 +218,8 @@ class World:
         if not self.own_id:
             self._spawn()
         if self._back_at is not None:
-            if now >= self._back_at and self.new_ship is not None:
+            if (now >= self._back_at and self.new_ship is not None
+                    and (self.may_return is None or self.may_return())):
                 self._come_back()
             return
         self._tell(now, game_time)

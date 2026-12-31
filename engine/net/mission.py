@@ -20,14 +20,15 @@ DEFAULT_PORT = 22101
 JOIN_LIMIT_S = 40.0
 
 _world = None
+_prepared = None    # (client, ship script) the join screen got in with
 
 
 def wanted() -> str:
     return os.environ.get("DAUNTLESS_JOIN", "").strip()
 
 
-def join(address: str, name: str, password: str = "") -> Client:
-    """Connect and pass the host's checks; raises with the host's reason."""
+def connect(address: str, name: str, password: str = "") -> Client:
+    """Start connecting; the caller pumps update() until "in game"."""
     host, _, port = address.partition(":")
     client = Client(Session(host, int(port or DEFAULT_PORT), name, password),
                     paths.game_root(), paths.cache_dir() / "net-name-tables.json")
@@ -35,6 +36,12 @@ def join(address: str, name: str, password: str = "") -> Client:
         client.open()
     except name_hash.TablesNotFound as error:
         raise RuntimeError("could not join %s: %s" % (address, error))
+    return client
+
+
+def join(address: str, name: str, password: str = "") -> Client:
+    """Connect and pass the host's checks; raises with the host's reason."""
+    client = connect(address, name, password)
     until = time.monotonic() + JOIN_LIMIT_S
     while client.state != "in game":
         client.update()
@@ -47,6 +54,12 @@ def join(address: str, name: str, password: str = "") -> Client:
     return client
 
 
+def prepare(client: Client, script: str):
+    """The next Initialize takes this client, not the environment's."""
+    global _prepared
+    _prepared = (client, script)
+
+
 def species_of(script: str) -> int:
     import Multiplayer.SpeciesToShip as species_to_ship
     for i in range(1, species_to_ship.MAX_FLYABLE_SHIPS):
@@ -56,17 +69,22 @@ def species_of(script: str) -> int:
 
 
 def Initialize(pMission):
-    global _world
+    global _world, _prepared
     import LoadBridge
     import MissionLib
     from engine.net import weapons, world
 
     shutdown()
-    script = os.environ.get("DAUNTLESS_SHIP", "Galaxy").strip()
-    species = species_of(script)
-    client = join(wanted(),
-                  os.environ.get("DAUNTLESS_PLAYER_NAME", "Player").strip(),
-                  os.environ.get("DAUNTLESS_PASSWORD", ""))
+    prepared, _prepared = _prepared, None
+    if prepared:
+        client, script = prepared
+        species = species_of(script)
+    else:
+        script = os.environ.get("DAUNTLESS_SHIP", "Galaxy").strip()
+        species = species_of(script)
+        client = join(wanted(),
+                      os.environ.get("DAUNTLESS_PLAYER_NAME", "Player").strip(),
+                      os.environ.get("DAUNTLESS_PASSWORD", ""))
     pSet = world.load_region(world.region_name(client.system_index))
     LoadBridge.Load("SovereignBridge" if script == "Sovereign" else "GalaxyBridge")
     _world = world.World(client, pSet, new_ship(pSet, script), species,

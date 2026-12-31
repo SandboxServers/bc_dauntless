@@ -7,6 +7,11 @@ player. It does not host.
 
     DAUNTLESS_JOIN=127.0.0.1:22101 DAUNTLESS_PLAYER_NAME=Kirk DAUNTLESS_SHIP=Galaxy ./build/dauntless
 
+Or start the game as usual and pick "Join Server…" in the Esc menu: address,
+player name, password and ship. The last address, name and ship are kept in
+`cache/net-join.json` (never the password). After your ship is lost, a screen
+asks which ship to fly next.
+
 ## Parts (`engine/net/`)
 
 | File | What it does |
@@ -21,6 +26,7 @@ player. It does not host.
 | `client.py` | join flow; who and what is in the match |
 | `ship_state.py` | the ship's system list, from its hardpoints |
 | `world.py`, `mission.py` | the match in the engine, pumped once per tick from the host loop |
+| `features/screens.py` | the join screen and the ship choice (panels in `engine/ui/`) |
 
 ## Who decides what
 
@@ -38,13 +44,15 @@ the engine that runs them.
 Join with file checking on, lobby and match, own ship, other players' ships and
 their movement, own movement shown to others, phasers, tractors, torpedoes and
 pulse shots both ways, health, shields and death from the host, and coming back.
+A join screen in the menu, with refusals shown in words, and choosing the ship
+for the next life.
 Tried against openbc-server only.
 
 ## Not yet
 
-A ship selection screen after dying (you come back in the same class),
-collision reports, cloak, warp, chat display, teams, scores, round end and
-restart, a join screen, original (retail) hosts.
+A server browser (by choice: the address is typed), collision reports, cloak,
+warp, chat display, teams, scores, round end and
+restart, original (retail) hosts.
 
 ## Tests
 

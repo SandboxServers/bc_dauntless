@@ -1,0 +1,102 @@
+/* The multiplayer screens. Box and buttons are the shared cp- chrome and the
+   roots are .cp-modal-layer (configuration_panel.css). */
+
+#join-server {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+/* The ship choice sits low, so the burning ship stays in sight. */
+#next-ship {
+    align-items: flex-end;
+    padding-bottom: 6vh;
+}
+
+#join-server .cp-modal,
+#next-ship .cp-modal {
+    height: auto;
+    max-width: 92vw;
+}
+
+.net-body {
+    padding: 14px 16px 10px;
+}
+
+.net-field {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.net-field span {
+    width: 150px;
+    font-size: 14px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+}
+
+.net-field input {
+    flex: 1;
+    padding: 4px 8px;
+    font: 15px "Antonio", sans-serif;
+    color: #ffd;
+    background: rgb(10, 12, 16);
+    border: 1px solid rgb(80, 88, 100);
+}
+
+.net-field input:focus {
+    outline: none;
+    border-color: rgb(255, 210, 90);
+}
+
+.net-ships {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.net-ship {
+    padding: 6px 4px;
+    font: 14px "Antonio", sans-serif;
+    color: #cdd3dc;
+    background: rgb(30, 33, 42);
+    border: 1px solid rgb(80, 88, 100);
+    border-left: 3px solid rgb(147, 103, 255);
+}
+
+.net-ship:hover {
+    color: rgb(255, 210, 90);
+}
+
+.net-ship--on {
+    color: #111;
+    background: rgb(255, 210, 90);
+}
+
+.net-ship--on:hover {
+    color: #111;
+}
+
+.net-status {
+    min-height: 2.6em;
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+.net-status--bad {
+    color: rgb(226, 118, 110);
+}
+
+.net-note {
+    margin-bottom: 4px;
+    font-size: 14px;
+    color: #8d94a0;
+}
+
+#join-server .cp-footer {
+    gap: 8px;
+}
+
+#join-server .cp-done-button:disabled {
+    opacity: 0.4;
+}
