@@ -93,3 +93,8 @@ overlay.
 
 `tests/unit/test_net_protocol.py` and `test_net_browser.py` need nothing. `tests/integration/test_net_match.py`
 needs the engine; its server test also needs `DAUNTLESS_TEST_SERVER_DIR`.
+
+`tests/integration/test_net_full_match.py` flies one whole match (chat, cloak,
+a collision, a kill, warp, round end and restart) against a scripted player
+that sends what an original game sends; it needs `DAUNTLESS_TEST_SERVER_DIR`,
+takes about four minutes and uses port 24180.
