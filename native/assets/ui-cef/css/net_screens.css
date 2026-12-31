@@ -17,6 +17,114 @@
     max-width: 92vw;
 }
 
+#join-server .cp-modal {
+    width: 760px;
+    max-height: 96vh;
+}
+
+#join-server .net-body {
+    overflow-y: auto;
+}
+
+/* The server lists. */
+.net-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.net-tabs button {
+    padding: 4px 18px;
+    font: 14px "Antonio", sans-serif;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #cdd3dc;
+    background: rgb(30, 33, 42);
+    border: 1px solid rgb(80, 88, 100);
+}
+
+.net-tabs button.net-tab--on {
+    color: #111;
+    background: rgb(255, 210, 90);
+}
+
+.net-browse {
+    margin-bottom: 10px;
+}
+
+.net-row {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.4fr) 64px 48px 70px 56px;
+    gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 3px 8px;
+    font: 14px "Antonio", sans-serif;
+    text-align: left;
+    color: #cdd3dc;
+    background: transparent;
+    border: 0;
+}
+
+.net-row span,
+.net-row button {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.net-row--head {
+    color: #8d94a0;
+    text-transform: uppercase;
+}
+
+.net-row--head button {
+    padding: 0;
+    font: inherit;
+    text-align: left;
+    text-transform: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+}
+
+.net-row--head button.net-sort--on {
+    color: rgb(255, 210, 90);
+}
+
+.net-rows {
+    height: 9.5em;
+    overflow-y: auto;
+    background: rgb(10, 12, 16);
+    border: 1px solid rgb(80, 88, 100);
+}
+
+.net-rows .net-row:hover {
+    color: rgb(255, 210, 90);
+}
+
+.net-rows .net-row--on,
+.net-rows .net-row--on:hover {
+    color: #111;
+    background: rgb(255, 210, 90);
+}
+
+.net-detail {
+    min-height: 1.4em;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    color: #8d94a0;
+}
+
+.net-list-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+}
+
 .net-body {
     padding: 14px 16px 10px;
 }

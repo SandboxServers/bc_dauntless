@@ -18,6 +18,7 @@ player. It does not host.
 | `weapons.py` | shots: ours told, the others' fired on their ships |
 | `health.py` | the host's word on systems, shields and batteries, put on the ships |
 | `features/collisions.py` | our ship's collisions, told to the host |
+| `browser.py` | the LAN and Internet server lists: GameSpy queries and the master's list |
 | `messages.py` | the game messages read and written so far |
 | `client.py` | join flow; who and what is in the match |
 | `ship_state.py` | the ship's system list, from its hardpoints |
@@ -45,7 +46,22 @@ Our ship's collisions are reported (`[15]`) when the match has collision damage
 on: the engine finds the contact and bounces, the host works out the damage.
 At most one report per 0.125 s for each thing touched.
 
+Server lists on the join screen: LAN and Internet, with name, game type, map,
+players, ping, password and version (as the server says it, "60"), sorting and
+Refresh; picking a row fills in the address. A list is searched only when
+opened. LAN sends `\status\` to 255.255.255.255, UDP 22101-22201. Internet
+connects by TCP to port 28900 of openbc-server's built-in masters, one after
+another until one gives a list (master.333networks.com first), then asks each
+listed address `\status\`. `DAUNTLESS_LAN_ADDRESS`, `DAUNTLESS_LAN_PORTS`
+and `DAUNTLESS_MASTERS` replace these; `DAUNTLESS_NET_LOOPBACK_ONLY=1` (set for
+all tests) refuses anything but 127.x. Tried against openbc-server and a
+stand-in master only.
+
 ## Not yet
+
+Server lists: no contact with a real master or an original host has been tried,
+the list exchange is from OpenBC's description alone, the game folder's
+`masterserver.txt` is not read, and the choice of list is not remembered.
 
 A ship selection screen after dying (you come back in the same class),
 reports for a slide along another ship (the engine tells only of a closing
@@ -54,5 +70,5 @@ restart, a join screen, original (retail) hosts.
 
 ## Tests
 
-`tests/unit/test_net_protocol.py` needs nothing. `tests/integration/test_net_match.py`
+`tests/unit/test_net_protocol.py` and `test_net_browser.py` need nothing. `tests/integration/test_net_match.py`
 needs the engine; its server test also needs `DAUNTLESS_TEST_SERVER_DIR`.

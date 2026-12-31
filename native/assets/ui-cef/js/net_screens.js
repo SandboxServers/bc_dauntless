@@ -16,6 +16,53 @@ function netShipButtons(holder, panel, ships, selected) {
     });
 }
 
+// The server lists. Every word of a row is some server's: textContent only.
+var netRowsShown = '';
+
+function netServerRows(browse, address) {
+    var holder = document.getElementById('js-rows');
+    var picked = browse.rows.filter(function (r) { return r.id === address; })[0];
+    document.getElementById('js-detail').textContent = picked ? picked.detail : '';
+    var shown = JSON.stringify([browse.rows, address]);
+    // Rows are only remade when they change, so a click is not lost.
+    if (shown === netRowsShown) { return; }
+    netRowsShown = shown;
+    holder.textContent = '';
+    browse.rows.forEach(function (server) {
+        var line = document.createElement('button');
+        line.type = 'button';
+        line.className = 'net-row' + (server.id === address ? ' net-row--on' : '');
+        [server.name, server.type, server.map, server.players, server.ping,
+         server.password ? 'Yes' : '', server.version].forEach(function (value) {
+            var cell = document.createElement('span');
+            cell.textContent = value;
+            line.appendChild(cell);
+        });
+        line.onclick = function () {
+            dauntlessEvent('join-server/pick:' + server.id);
+        };
+        holder.appendChild(line);
+    });
+}
+
+function netBrowse(browse, address) {
+    var tabs = document.getElementById('js-tabs');
+    var list = document.getElementById('js-browse');
+    tabs.style.display = browse ? 'flex' : 'none';
+    var open = browse && browse.tab !== 'direct';
+    list.style.display = open ? 'block' : 'none';
+    if (!browse) { return; }
+    Array.prototype.forEach.call(tabs.children, function (tab) {
+        tab.className = tab.getAttribute('data-tab') === browse.tab ? 'net-tab--on' : '';
+    });
+    if (!open) { return; }
+    Array.prototype.forEach.call(document.getElementById('js-heads').children, function (head) {
+        head.className = head.getAttribute('data-sort') === browse.sort ? 'net-sort--on' : '';
+    });
+    netServerRows(browse, address);
+    document.getElementById('js-list-status').textContent = browse.status;
+}
+
 function setJoinServer(payload) {
     var root = document.getElementById('join-server');
     if (!root) { return; }
@@ -30,6 +77,7 @@ function setJoinServer(payload) {
                            encodeURIComponent(input.value));
         };
     });
+    netBrowse(payload.browse, payload.address);
     netShipButtons(document.getElementById('js-ships'), 'join-server',
                    payload.ships, payload.ship);
     var status = document.getElementById('js-status');
