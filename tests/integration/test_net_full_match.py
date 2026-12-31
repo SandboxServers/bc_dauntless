@@ -747,6 +747,8 @@ def _fly(tmp):
             proc.kill()
             proc.wait()
             ship_death.reset()
+            # Later tests make their own regions: leave no ship behind.
+            App.g_kSetManager.DeleteAllSets()
             _set_current_game(None)
             patch.undo()
     return r
