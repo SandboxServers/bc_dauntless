@@ -1,4 +1,6 @@
-"""The "Join Server" screen: address, player name, password and ship.
+"""The "Join Server" screen: address, player name, password and ship, with the
+LAN and Internet server lists to pick an address from. A list is searched only
+when the player opens it (or presses Refresh), never on opening the screen.
 
 It connects itself, so a refusal is shown on the screen and the running game is
 left alone; only a join that succeeded changes the mission. While it is
@@ -16,6 +18,11 @@ from engine.ui.panel import Panel
 
 JOIN_LIMIT_S = 40.0
 _FIELDS = ("address", "name", "password")
+_TABS = ("direct", "lan", "internet")
+_SORTS = {
+    "name": lambda s: s.name.lower(), "type": lambda s: s.type.lower(),
+    "players": lambda s: -s.players, "ping": lambda s: s.ping,
+}
 _REASONS = {
     "refused: wrong password": "The password is wrong.",
     "refused: too many players": "The server is full.",
@@ -39,6 +46,42 @@ def address_problem(address: str) -> str:
     return ""
 
 
+def list_words(kind: str, status: str, count: int) -> str:
+    """The line under a server list."""
+    found = "1 server" if count == 1 else "%d servers" % count
+    if status == "searching":
+        return "Searching\u2026 %s so far." % found
+    if status == "no list":
+        return "No server list could be fetched from the internet."
+    if status == "failed":
+        return "The search could not be sent. Is a network connected?"
+    if count:
+        return found + " found."
+    return ("No servers answered on this network." if kind == "lan"
+            else "No listed server answered.")
+
+
+def _limit(value: int) -> str:
+    return str(value) if value > 0 else "none"
+
+
+def row(server) -> dict:
+    """What the page shows of one server."""
+    frags = server.frag_limit           # 10000 and more: a limit of points
+    detail = "Time limit %s, %s limit %s" % (
+        _limit(server.time_limit), "score" if frags >= 10000 else "frag",
+        _limit(frags // 10000 if frags >= 10000 else frags))
+    detail += {"settings": ", in the lobby",
+               "debriefing": ", between rounds"}.get(server.state, "")
+    if server.player_names:
+        detail += ". " + ", ".join(server.player_names)
+    return {"id": server.address, "name": server.name, "type": server.type,
+            "map": server.system, "ping": server.ping,
+            "players": "%d/%d" % (server.players, server.max_players),
+            "password": server.password, "version": server.version,
+            "detail": detail}
+
+
 def words(reason: str) -> str:
     """The client's reason for closing, as a sentence."""
     known = _REASONS.get(reason)
@@ -58,9 +101,12 @@ class JoinServerPanel(Panel):
     def __init__(self, *, connect: Callable, on_joined: Callable,
                  ships: Callable, initial: Callable,
                  remember: Optional[Callable] = None,
+                 search: Optional[Callable] = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
         """connect(address, name, password) returns an opened client;
-        on_joined(client, ship script) gets it once it is in the game."""
+        on_joined(client, ship script) gets it once it is in the game;
+        search("lan" or "internet") returns a running engine.net.browser
+        search, and without it there are no lists."""
         super().__init__()
         self._visible = False
         self._connect = connect
@@ -69,6 +115,10 @@ class JoinServerPanel(Panel):
         self._initial = initial
         self._remember = remember
         self._clock = clock
+        self._search_for = search
+        self._search = None
+        self._tab = "direct"
+        self._sort = "ping"
         self._client = None
         self._until = 0.0
         self._error = ""
@@ -94,6 +144,7 @@ class JoinServerPanel(Panel):
         if not self._fields:
             self._fields = dict(self._initial())
         self._error = ""
+        self._tab = "direct"
         self.visible = True
 
     def close(self) -> None:
@@ -101,6 +152,7 @@ class JoinServerPanel(Panel):
         if self._client is not None:
             client, self._client = self._client, None
             client.leave()
+        self._stop_search()
         self.visible = False
 
     def handle_key_esc(self) -> None:
@@ -125,11 +177,56 @@ class JoinServerPanel(Panel):
             if not self.connecting:
                 self._fields[field] = unquote(value)
             return True
+        if action.startswith("tab:"):
+            if action[4:] not in _TABS or self._search_for is None:
+                return False
+            if not self.connecting and action[4:] != self._tab:
+                self._tab = action[4:]
+                self._start_search()
+            return True
+        if action == "refresh":
+            if not self.connecting:
+                self._start_search()
+            return True
+        if action.startswith("sort:"):
+            if action[5:] not in _SORTS:
+                return False
+            self._sort = action[5:]
+            return True
+        if action.startswith("pick:"):
+            if not self.connecting and any(
+                    s.address == action[5:] for s in self._servers()[0]):
+                self._fields["address"] = action[5:]
+                self._error = ""
+            return True
         if action.startswith("ship:"):
             if not self.connecting:
                 self._fields["ship"] = action[5:]
             return True
         return False
+
+    def _stop_search(self) -> None:
+        if self._search is not None:
+            self._search.stop()
+            self._search = None
+
+    def _start_search(self) -> None:
+        self._stop_search()
+        if self.visible and self._tab != "direct":
+            self._search = self._search_for(self._tab)
+
+    def _servers(self):
+        return self._search.poll() if self._search is not None else ([], "done")
+
+    def _browse(self) -> Optional[dict]:
+        if self._search_for is None:
+            return None
+        servers, status = self._servers()
+        servers.sort(key=lambda s: (_SORTS[self._sort](s), s.ping, s.address))
+        return {"tab": self._tab, "sort": self._sort,
+                "rows": [row(s) for s in servers],
+                "status": "" if self._tab == "direct" else
+                          list_words(self._tab, status, len(servers))}
 
     def _start(self) -> None:
         self._error = ""
@@ -163,6 +260,7 @@ class JoinServerPanel(Panel):
         client.update()
         if client.state == "in game":
             self._client = None
+            self._stop_search()
             self.visible = False
             self._on_joined(client, self._fields["ship"])
         elif client.state == "closed":
@@ -192,6 +290,7 @@ class JoinServerPanel(Panel):
                 "ships": self._ships(),
                 "connecting": self.connecting,
                 "error": self._error,
+                "browse": self._browse(),
             })
         if script == self._last_pushed:
             return None

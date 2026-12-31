@@ -63,7 +63,7 @@ def remember(fields: dict):
 def register(registry, controller, pause):
     """Put both screens on the page. Returns (join panel, ship choice panel)."""
     global _choice
-    from engine.net import mission
+    from engine.net import browser, mission
     from engine.ui.join_server_panel import JoinServerPanel
     from engine.ui.ship_choice_panel import ShipChoicePanel
 
@@ -74,7 +74,7 @@ def register(registry, controller, pause):
 
     join = JoinServerPanel(connect=mission.connect, on_joined=joined,
                            ships=flyable, initial=remembered,
-                           remember=remember)
+                           remember=remember, search=browser.Search)
     _choice = ShipChoicePanel(ships=flyable)
     registry.register(join)
     registry.register(_choice)

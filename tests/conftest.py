@@ -27,6 +27,9 @@ UNDER_PYTEST_ENV = "DAUNTLESS_UNDER_PYTEST"
 os.environ[UNDER_PYTEST_ENV] = "1"
 os.environ[RENDER_INLINE_ENV] = "1"
 
+# No test's server search may leave this machine (engine/net/browser.py).
+os.environ["DAUNTLESS_NET_LOOPBACK_ONLY"] = "1"
+
 PROJECT_ROOT = Path(__file__).parent.parent
 
 # Resolved once per pytest session. conftest is exempt from the
