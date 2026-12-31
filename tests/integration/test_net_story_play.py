@@ -29,12 +29,12 @@ from engine.core.loop import GameLoop, TICK_DELTA
 from engine.net import mission
 from engine.net.client import Client
 from engine.net.features import story
+from engine.net.features.story_pilot import raiders
 
 PORT = os.environ.get("DAUNTLESS_STORY_PORT", "")
 END_GAME = 0x38
 LIMIT_S = 200.0
 FIRE_FROM = 15.0        # how far from the target the pilot puts itself
-MOVE_EVERY_S = 1.0
 
 
 class Tap(Client):
@@ -46,46 +46,6 @@ class Tap(Client):
         if m and m[0] == END_GAME:
             self.ended = True
         super()._handle(m)
-
-
-def _vector(x, y, z):
-    v = App.TGPoint3()
-    v.SetXYZ(x, y, z)
-    return v
-
-
-def _raiders(world):
-    return [s for s in world.ships.values()
-            if s.GetName().startswith("Raider") and not s.IsDying()
-            and not s.IsDead()]
-
-
-def _pilot(world, state, now):
-    ours = world.player_ship
-    targets = _raiders(world)
-    if not targets or ours.IsDying() or ours.IsDead():
-        return
-    target = targets[0]
-    at = target.GetWorldLocation()
-    side = 8.0 if os.environ.get("DAUNTLESS_STORY_NAME") == "Kirk" else -8.0
-    if now >= state.get("move_at", 0.0) or state.get("on") != target.GetName():
-        state["move_at"], state["on"] = now + MOVE_EVERY_S, target.GetName()
-        ours.SetTranslateXYZ(at.x + side, at.y - FIRE_FROM, at.z)
-        ours.AlignToVectors(_vector(0.0, 1.0, 0.0), _vector(0.0, 0.0, 1.0))
-        ours.SetVelocity(_vector(0.0, 0.0, 0.0))
-        ours.UpdateNodeOnly()
-        ours.SetAlertLevel(App.ShipClass.RED_ALERT)
-        ours.SetTarget(target.GetName())
-    phasers, tubes = ours.GetPhaserSystem(), ours.GetTorpedoSystem()
-    if phasers is not None and not phasers.IsFiring():
-        phasers.StartFiring(target)             # held, as a player holds it
-        state["asked"] = state.get("asked", 0) + 1
-    if tubes is not None and now >= state.get("trigger_at", 0.0):
-        state["trigger_at"], state["held"] = now + 1.0, not state.get("held")
-        if state["held"]:
-            tubes.StartFiring(target)
-        else:
-            tubes.StopFiring()
 
 
 @pytest.mark.skipif(not PORT, reason="DAUNTLESS_STORY_PORT not set")
@@ -111,12 +71,11 @@ def test_play_the_story(monkeypatch):
     try:
         mission.Initialize(pMission=episode.GetCurrentMission())
         world = mission._world
-        client, state = world.client, {}
+        client = world.client
         until = time.monotonic() + LIMIT_S
         ended_at = None
         while time.monotonic() < until:
             started = time.monotonic()
-            _pilot(world, state, started)
             mission.tick()
             loop.tick()
             for pSet in list(App.g_kSetManager._sets.values()):
@@ -137,7 +96,7 @@ def test_play_the_story(monkeypatch):
                 kind, texts = told[len(seen["told"])]
                 seen["told"].append([kind, texts])
                 print("told", kind, texts, flush=True)
-            for s in _raiders(world):
+            for s in raiders(world):
                 note("saw " + s.GetName())
             if App.TopWindow_GetTopWindow().IsCutsceneMode():
                 note("cutscene on")
@@ -161,7 +120,6 @@ def test_play_the_story(monkeypatch):
                 note("closed: %s" % client.reason)
                 break
             time.sleep(max(0.0, TICK_DELTA - (time.monotonic() - started)))
-        seen["asked_to_fire"] = state.get("asked", 0)
     finally:
         report = os.environ.get("DAUNTLESS_STORY_REPORT")
         if report:
