@@ -28,12 +28,16 @@ if (typeof document.addEventListener === "function") {   // absent in the node t
 function setCrewMenus(payload) {
   const host = document.getElementById("crew-menu-host");
   if (!host) return;
+  // The menu is drawn anew on every change: keep a long list where it was.
+  const was = host.querySelector(".crew-menu > .bc-panel__body");
+  const scrolled = was ? was.scrollTop : 0;
   host.innerHTML = "";
   let anyOpen = false;
   for (const menu of payload.menus) {
     if (!menu.open) continue;
     anyOpen = true;
     host.appendChild(renderCrewMenu(menu));
+    host.lastChild.querySelector(".bc-panel__body").scrollTop = scrolled;
   }
   // Character popups and SDK status windows are absolutely-positioned
   // overlays that can land anywhere on screen, so they can cover the menu or
