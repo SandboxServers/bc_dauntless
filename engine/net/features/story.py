@@ -120,6 +120,7 @@ SHOW = {LINE: _line, GOAL_ADD: _goal_add, GOAL_DONE: _goal_done,
         CUTSCENE_END: lambda world: _cutscene_end(), WORDS: _words}
 
 MESSAGES = {STORY: _read}
+EVENTS = {"match over": lambda world, event: _cutscene_end()}
 
 
 def _give_back(world, now):
@@ -136,7 +137,8 @@ def _give_back(world, now):
         _cutscene_end()
 
 
-def tick(world, now, game_time):
+def watch(world, now):
+    """Also after the end: what came with it is still shown."""
     _give_back(world, now)
     waiting = getattr(world.client, "story_waiting", None)
     while waiting:

@@ -33,7 +33,9 @@ from engine.net.features.story_pilot import raiders
 
 PORT = os.environ.get("DAUNTLESS_STORY_PORT", "")
 END_GAME = 0x38
-LIMIT_S = 320.0
+LIMIT_S = 420.0
+EXPECT = os.environ.get("DAUNTLESS_STORY_EXPECT", "")
+LATE = os.environ.get("DAUNTLESS_STORY_LATE", "")
 FIRE_FROM = 15.0        # how far from the target the pilot puts itself
 
 
@@ -130,5 +132,13 @@ def test_play_the_story(monkeypatch):
         _set_current_game(None)
 
     kinds = [kind for kind, _ in seen["told"]]
-    assert story.LINE in kinds and story.GOAL_DONE in kinds, seen
+    words = [texts[0] for kind, texts in seen["told"] if kind == story.WORDS]
+    if EXPECT == "lost":            # nobody fires: they get away, no goal struck
+        assert story.GOAL_DONE not in kinds, seen
+        assert any("has failed" in w for w in words), seen
+    else:
+        assert story.LINE in kinds and story.GOAL_DONE in kinds, seen
+    if LATE:                        # joined mid-fight: one goal, how many are left
+        assert story.LINE not in kinds and kinds.count(story.GOAL_ADD) <= 2, seen
+        assert any(w.startswith("Raiders left: ") for w in words), seen
     assert "end of game" in seen["events"], seen

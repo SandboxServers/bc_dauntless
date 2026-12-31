@@ -38,10 +38,10 @@ def test_it_is_kept_until_the_match_is_set_up_then_shown_in_order(monkeypatch):
     assert features.message(client, message(story.GOAL_ADD, "g.tgl", "Goal"))
     assert features.message(client, message(story.WORDS, "Well done."))
     assert shown == []
-    story.tick(World(client), 0.0, 0.0)
+    story.watch(World(client), 0.0)
     assert shown == [(story.GOAL_ADD, ("g.tgl", "Goal")),
                      (story.WORDS, ("Well done.",))]
-    story.tick(World(client), 0.0, 0.0)
+    story.watch(World(client), 0.0)
     assert len(shown) == 2
 
 
@@ -54,7 +54,7 @@ def test_a_cut_message_and_an_unknown_kind_stop_nothing(monkeypatch):
     monkeypatch.setitem(story.SHOW, story.WORDS,
                         lambda world, text: shown.append(text))
     features.message(client, message(story.WORDS, "after"))
-    story.tick(World(client), 0.0, 0.0)
+    story.watch(World(client), 0.0)
     assert shown == ["after"]
 
 
@@ -77,3 +77,19 @@ def test_the_camera_is_given_back(monkeypatch, there, now, ended):
     world = SimpleNamespace(set=SimpleNamespace(GetObject=lambda name: object() if there else None))
     story._give_back(world, now)
     assert bool(ends) == ended
+
+
+def test_what_comes_with_the_end_is_still_shown(monkeypatch):
+    """The world keeps calling the story once the round is over."""
+    from types import SimpleNamespace
+    from engine.net import features
+    from engine.net.world import World
+    shown = []
+    monkeypatch.setitem(story.SHOW, story.WORDS, lambda world, text: shown.append(text))
+    monkeypatch.setattr(features, "MODULES", [story])
+    client = SimpleNamespace(update=lambda: [], state="in game", settings=None,
+                             story_waiting=[(story.WORDS, ["Over."])])
+    world = SimpleNamespace(client=client, _host_clock=0.0, own_id=1, _back_at=float("inf"),
+                            new_ship=None, set=None)
+    World.tick(world, 5.0)
+    assert shown == ["Over."]

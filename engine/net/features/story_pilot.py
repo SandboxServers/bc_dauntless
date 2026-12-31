@@ -77,8 +77,11 @@ def _picture(world):
         renderer.request_frame_png("%s/%05.1f%s.png" % (SHOTS, now - first, "-cut" if cut else ""))
 
 
-def tick(world, now, game_time):
+def watch(world, now):
     if SHOTS:
         _picture(world)
+
+
+def tick(world, now, game_time):
     if ON:
         _fly(world, time.monotonic())
