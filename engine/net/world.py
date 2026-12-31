@@ -11,7 +11,7 @@ import sys
 
 import App
 
-from engine.net import health, messages as msg, ship_state, weapons
+from engine.net import features, health, messages as msg, ship_state, weapons
 from engine.net.codec import CodecError
 
 SEND_S = 0.1                # a client's own movement, ten times a second
@@ -194,6 +194,7 @@ class World:
         if self._host_clock is None and self.client.settings is not None:
             self._host_clock = self.client.settings.game_time - now
         for event in events:
+            features.event(self, event)
             if event[0] == "ship":
                 if event[1].object_id != self.own_id:
                     self._make(event[1])
@@ -221,3 +222,4 @@ class World:
             return
         self._tell(now, game_time)
         self.weapons.tell()
+        features.call("tick", self, now, game_time)

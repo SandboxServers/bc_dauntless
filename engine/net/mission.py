@@ -11,7 +11,7 @@ import time
 import App
 
 from engine import paths
-from engine.net import name_hash
+from engine.net import features, name_hash
 from engine.net.client import Client
 from engine.net.session import Session
 
@@ -75,6 +75,7 @@ def Initialize(pMission):
     for event_type in (App.ET_TORPEDO_FIRED, App.ET_WEAPON_FIRED):
         App.g_kEventManager.AddBroadcastPythonFuncHandler(
             event_type, pMission, "engine.net.weapons.on_fired")
+    features.call("started", _world, pMission)
 
 
 def new_ship(pSet, script):
@@ -103,5 +104,6 @@ def shutdown():
     from engine.net import weapons
     weapons.active = None
     if _world is not None:
+        features.call("stopped")
         _world.client.leave()
         _world = None

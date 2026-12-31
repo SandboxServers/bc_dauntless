@@ -6,7 +6,7 @@ join: connect -> file check (hashed from the player's own game folder) ->
 settings -> ready -> match settings -> in the game.
 """
 
-from engine.net import file_check, messages as msg, name_hash
+from engine.net import features, file_check, messages as msg, name_hash
 from engine.net.codec import CodecError, Reader
 from engine.net.session import Session
 
@@ -63,7 +63,7 @@ class Client:
         return out
 
     def _handle(self, m: bytes):
-        if not m:
+        if not m or features.message(self, m):
             return
         opcode = m[0]
         if opcode == msg.FILE_CHECK:
@@ -131,6 +131,8 @@ class Client:
     def _moved(self, u):
         if u.health is not None and self._newer(u.object_id, "health", u.game_time):
             self.events.append(("health", u.object_id, u.health))
+        if u.cloaked is not None and self._newer(u.object_id, "cloak", u.game_time):
+            self.events.append(("cloaked", u.object_id, u.cloaked))
         ship = self.ships.get(u.object_id)
         if ship is None:
             return
