@@ -72,20 +72,28 @@ def _folder(root: Path, relative: str) -> Path:
     return here
 
 
+def _as_listed(entries: list, name) -> list:
+    """The order the original answers in, as its recorded answers show it: what
+    Windows lists first (names compared in capitals) stays first, and the rest
+    follow by their characters' codes, so capitals, "_", then small letters."""
+    entries = sorted(entries, key=lambda e: name(e).upper())
+    return entries[:1] + sorted(entries[1:], key=name)
+
+
 def _scan(folder: Path, pattern: str, recursive: bool, tables):
     """(files, [(name, tree)]); folders with nothing that matches are left out."""
     files, folders = [], []
-    # The order Windows lists a folder in, which the original answers in: names
-    # compared in capitals, so "_" comes after the letters.
-    for p in sorted(folder.iterdir(), key=lambda p: p.name.upper()):
+    for p in folder.iterdir():
         if p.is_file():
             if fnmatchcase(p.name.lower(), pattern.lower()):
-                files.append((string_hash(p.name, tables), file_hash(p.read_bytes())))
+                files.append(p)
         elif recursive and p.is_dir() and not p.name.startswith("."):
             inside = _scan(p, pattern, True, tables)
             if inside[0] or inside[1]:
                 folders.append((p.name, inside))
-    return files, folders
+    files = [(string_hash(p.name, tables), file_hash(p.read_bytes()))
+             for p in _as_listed(files, lambda p: p.name)]
+    return files, _as_listed(folders, lambda f: f[0])
 
 
 def _write(w: Writer, tree, tables):
