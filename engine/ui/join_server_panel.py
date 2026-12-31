@@ -222,6 +222,10 @@ class JoinServerPanel(Panel):
         if self._search_for is None:
             return None
         servers, status = self._servers()
+        if status == "searching":
+            # The host loop seldom lets go of the interpreter, which starves
+            # the search's thread: slow lists and doubled pings.
+            time.sleep(0.004)
         servers.sort(key=lambda s: (_SORTS[self._sort](s), s.ping, s.address))
         return {"tab": self._tab, "sort": self._sort,
                 "rows": [row(s) for s in servers],
