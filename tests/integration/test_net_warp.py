@@ -165,7 +165,7 @@ def test_our_warp_is_told_once_and_we_arrive(game, tunnel):
     (ship, region, point, seconds), = told.session.warps()
     assert (ship, region) == (match.own_id, "Albirea1")
     # The host lets us out after that and 3.55 s more: not before the engine does.
-    assert 5.0 <= seconds <= 60.0
+    assert (2.4 if tunnel else 5.0) <= seconds <= 60.0
     assert point != (0.0, 0.0, 0.0)
 
 
@@ -359,3 +359,19 @@ def _two_players(game):
     third.leave()
     ours.leave()
     theirs.leave()
+
+
+def test_a_match_warps_at_the_originals_pace_and_leaving_gives_ours_back():
+    from engine.appc import warp
+    from engine.net.features import warp as feature
+
+    def hop(distance):
+        return warp._transit_duration((0.0, 0.0, 0.0), (distance, 0.0, 0.0))
+
+    feature._fly_at_our_own_pace()
+    own = hop(150.0)
+    feature._fly_at_match_pace()
+    feature._fly_at_match_pace()
+    assert hop(0.0) == hop(150.0) == hop(9000.0) == 5.0
+    feature._fly_at_our_own_pace()
+    assert hop(150.0) == own != 5.0

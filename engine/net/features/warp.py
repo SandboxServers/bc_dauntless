@@ -121,6 +121,7 @@ def started(world, mission):
     global _ship, _believed, _menus
     _ship, _believed, _menus = None, "", None
     _watch_restarts(world.client)
+    _fly_at_match_pace()
     _offer_courses(world)
 
 
@@ -128,6 +129,29 @@ def stopped():
     global _ship, _believed, _menus
     _ship, _believed, _menus = None, "", None
     _docking_again()
+    _fly_at_our_own_pace()
+
+
+# The streak's least, most, base and per-distance seconds in a match. The
+# original's games are out of warp 8.6 s after going in, wherever they go (204
+# warps on openbc-server), which is a tunnel of 5 s. Dauntless's own, longer
+# ones left a player in it for half a minute while the others flew.
+MATCH_PACE = {"_T_MIN": 5.0, "_T_MAX": 5.0, "_T_BASE": 5.0, "_K": 0.0}
+_own_pace = {}
+
+
+def _fly_at_match_pace():
+    from engine.appc import warp
+    for name, value in MATCH_PACE.items():
+        _own_pace.setdefault(name, getattr(warp, name))
+        setattr(warp, name, value)
+
+
+def _fly_at_our_own_pace():
+    from engine.appc import warp
+    for name, value in _own_pace.items():
+        setattr(warp, name, value)
+    _own_pace.clear()
 
 
 def _watch_restarts(client):
