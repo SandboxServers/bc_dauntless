@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="css/mods_screen.css">
     <link rel="stylesheet" href="css/boot_notice.css">
     <link rel="stylesheet" href="css/perf_monitor.css">
+    <link rel="stylesheet" href="css/net_chat.css">
 </head>
 <body>
     <!-- Target reticle text labels (name above box, range/speed below),
@@ -1254,5 +1255,12 @@
     <script src="js/boot_notice.js"></script>
     <script src="js/perf_monitor.js"></script>
     <script src="js/modal_layer.js"></script>
+    <!-- Chat in a match on a server (engine/net/features/chat.py). -->
+    <div id="net-chat" data-panel="net-chat" hidden>
+        <div id="net-chat-log"></div>
+        <div id="net-chat-entry" hidden><span id="net-chat-label"></span><input
+            id="net-chat-input" type="text" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <script src="js/net_chat.js"></script>
 </body>
 </html>

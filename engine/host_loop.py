@@ -12513,6 +12513,8 @@ def run(mission_name: Optional[str] = None,
         from engine.ui.info_box_panel import InfoBoxPanel
         info_box_panel = InfoBoxPanel()
         registry.register(info_box_panel)
+        from engine.net.features.chat import ChatPanel
+        registry.register(ChatPanel())
         registry.register(configuration_panel)
         registry.register(quick_battle_setup_panel)
         # The panel is NOT opened at boot: the player opens it from the XO
