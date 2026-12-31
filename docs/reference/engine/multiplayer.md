@@ -38,13 +38,18 @@ the engine that runs them.
 Join with file checking on, lobby and match, own ship, other players' ships and
 their movement, own movement shown to others, phasers, tractors, torpedoes and
 pulse shots both ways, health, shields and death from the host, and coming back.
+Warp between the regions of a map that has several (Albirea, Poseidon): the
+course menu, our warp told to the host, and others warping out and in. A ship in
+another region is not here to see or target.
 Tried against openbc-server only.
 
 ## Not yet
 
 A ship selection screen after dying (you come back in the same class),
-collision reports, cloak, warp, chat display, teams, scores, round end and
+collision reports, cloak, chat display, teams, scores, round end and
 restart, a join screen, original (retail) hosts.
+Warp: a server running all maps at once (only the last map's courses are
+offered); the tunnel inside a match has not been seen drawn.
 
 ## Tests
 
