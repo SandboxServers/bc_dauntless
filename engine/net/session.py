@@ -67,6 +67,7 @@ class Session:
         self.state = "idle"         # idle, connecting, connected, closed
         self.reason = ""
         self.player = 0             # player number the host gave
+        self.names = {}             # player number -> name, as introduced
         self._clock = clock
         self._sock = None
         self._out = []              # transport messages for the next packet
@@ -250,6 +251,10 @@ class Session:
             self.state = "connected"
             self._queue_low(T_IDENTITY, bytes([self.player]) + self._local_ip +
                             self.name.encode("utf-16-le") + b"\0\0")
+        elif kind == T_IDENTITY and len(body) > 5:
+            # [player][address:4][name utf-16]
+            self.names[body[0]] = body[5:].decode("utf-16-le", "replace") \
+                .split("\0")[0]
         elif kind == T_BOOT and len(body) >= 2:
             if body[1] == self.player or self.state == "connecting":
                 why = BOOT_REASONS.get(body[0], "disconnected")

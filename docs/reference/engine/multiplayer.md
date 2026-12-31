@@ -38,12 +38,15 @@ the engine that runs them.
 Join with file checking on, lobby and match, own ship, other players' ships and
 their movement, own movement shown to others, phasers, tractors, torpedoes and
 pulse shots both ways, health, shields and death from the host, and coming back.
+Chat (`]`) and team chat (`\`) both ways, the server's own messages, and the
+game's notices when a player joins or leaves (`features/chat.py`; the host
+tells of a leaver only if they had a ship).
 Tried against openbc-server only.
 
 ## Not yet
 
 A ship selection screen after dying (you come back in the same class),
-collision reports, cloak, warp, chat display, teams, scores, round end and
+collision reports, cloak, warp, teams, scores, round end and
 restart, a join screen, original (retail) hosts.
 
 ## Tests
