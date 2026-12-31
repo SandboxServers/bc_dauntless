@@ -269,8 +269,8 @@ class Rig:
     def until(self, done, mark, what, seconds=15.0, each=None):
         end = time.monotonic() + seconds
         while not done():
-            assert time.monotonic() < end, \
-                "not within %.0f s: %s%s" % (seconds, what, self.seen(mark))
+            assert time.monotonic() < end, "not within %.0f s: %s%s" % (
+                seconds, what() if callable(what) else what, self.seen(mark))
             if each is not None:
                 each()
             self.tick()
@@ -494,6 +494,23 @@ def _collision(rig, r):
     rig.face_off()
 
 
+def _weapons_of(rig):
+    """What stands between our phasers and a shot, for a failure."""
+    ours, target = rig.ours, rig.theirs()
+    phasers = ours.GetPhaserSystem()
+    banks = [phasers.GetChildSubsystem(i)
+             for i in range(phasers.GetNumChildSubsystems())]
+    at = ours.GetWorldLocation()
+    to = target.GetWorldLocation() if target is not None else None
+    return "alert=%s banks=%s target at %r, us at %r, %s" % (
+        ours.GetAlertLevel(),
+        [(b.GetName(), round(b.GetConditionPercentage(), 2),
+          round(b.GetChargeLevel(), 2), bool(b.IsDisabled())) for b in banks],
+        to and (round(to.x), round(to.y), round(to.z), _region_of(target)),
+        (round(at.x), round(at.y), round(at.z), _region_of(ours)),
+        _cloak_state(ours))
+
+
 def _kill(rig, r):
     them = rig.them
     _need_their_ship(rig)
@@ -513,17 +530,24 @@ def _kill(rig, r):
     ours.SetTarget(victim_ship.GetName())
     phasers = ours.GetPhaserSystem()
 
+    tries = {"asked": 0, "took": 0}
+
     def shoot():
         target = rig.match.ships.get(victim)
         if target is not None and not phasers.IsFiring():
             phasers.StartFiring(target)
+            tries["asked"] += 1
+            tries["took"] += bool(phasers.IsFiring())
+
+    def why():
+        return "our phasers kill it; asked to fire %d times, %d took; told " \
+            "the host of %r; %s" % (tries["asked"], tries["took"],
+                                    sorted(rig.match.weapons.held),
+                                    _weapons_of(rig))
 
     with r.part("kill", "server"):
-        rig.until(lambda: "destroyed by" in rig.log(mark[0]), mark,
-                  "our phasers kill it; before firing they were at %.2f of "
-                  "their strength, disabled=%s" % (
-                      phasers.GetConditionPercentage(),
-                      bool(phasers.IsDisabled())), 45, each=shoot)
+        rig.until(lambda: "destroyed by" in rig.log(mark[0]), mark, why, 45,
+                  each=shoot)
         rig.logged(mark, "Alpha destroyed by phasers from Kirk")
     phasers.StopFiring()
     them.alive = False
