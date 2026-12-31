@@ -27,8 +27,12 @@ def on_fired(listener, event):
 
 
 def part_numbers(ship) -> dict:
+    """Name to number, as the host counts: the subsystems in the order the
+    hardpoints added them. Emitters, viewpoints and the ship's own entry take
+    no number."""
     return {prop.GetName(): number for number, prop in
-            enumerate(ship_state.ship_properties(ship), 1)}
+            enumerate(filter(ship_state.is_part,
+                             ship_state.ship_properties(ship)), 1)}
 
 
 def _each(ship, getters):

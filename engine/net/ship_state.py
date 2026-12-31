@@ -18,6 +18,11 @@ _TOP = (p.HullProperty, p.ShieldProperty, p.PowerProperty,
         p.CloakingSubsystemProperty)
 
 
+def is_part(prop) -> bool:
+    """Whether a property is a subsystem of the ship."""
+    return isinstance(prop, _TOP + _CHILDREN)
+
+
 def _kind(prop) -> str:
     for cls, kind in ((p.TractorBeamProperty, "tractor"),
                       (p.PhaserProperty, "phaser"),
