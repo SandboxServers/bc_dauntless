@@ -38,13 +38,20 @@ the engine that runs them.
 Join with file checking on, lobby and match, own ship, other players' ships and
 their movement, own movement shown to others, phasers, tractors, torpedoes and
 pulse shots both ways, health, shields and death from the host, and coming back.
+Cloaking both ways, as one bit of the ship
+updates (original games send no StartCloak or StopCloak message), run by the
+engine's own cloak.
 Tried against openbc-server only.
 
 ## Not yet
 
 A ship selection screen after dying (you come back in the same class),
-collision reports, cloak, warp, chat display, teams, scores, round end and
+collision reports, warp, chat display, teams, scores, round end and
 restart, a join screen, original (retail) hosts.
+
+A cloak runs as long as the engine's takes, which may not be the 5 seconds a
+host counts, and its shields stay as single player has them: the host's word
+that it has switched them off is not read.
 
 ## Tests
 
