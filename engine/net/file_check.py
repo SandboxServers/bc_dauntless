@@ -75,7 +75,9 @@ def _folder(root: Path, relative: str) -> Path:
 def _scan(folder: Path, pattern: str, recursive: bool, tables):
     """(files, [(name, tree)]); folders with nothing that matches are left out."""
     files, folders = [], []
-    for p in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+    # The order Windows lists a folder in, which the original answers in: names
+    # compared in capitals, so "_" comes after the letters.
+    for p in sorted(folder.iterdir(), key=lambda p: p.name.upper()):
         if p.is_file():
             if fnmatchcase(p.name.lower(), pattern.lower()):
                 files.append((string_hash(p.name, tables), file_hash(p.read_bytes())))
