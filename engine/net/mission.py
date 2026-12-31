@@ -1,0 +1,93 @@
+"""A mission that is a match on somebody's server.
+
+DAUNTLESS_JOIN=host[:port] boots it (see host_loop.run). DAUNTLESS_PLAYER_NAME,
+DAUNTLESS_SHIP (a ship script name such as Galaxy) and DAUNTLESS_PASSWORD are
+optional.
+"""
+
+import os
+import time
+
+import App
+
+from engine import paths
+from engine.net import name_hash
+from engine.net.client import Client
+from engine.net.session import Session
+
+MODULE = "engine.net.mission"
+DEFAULT_PORT = 22101
+JOIN_LIMIT_S = 40.0
+
+_world = None
+
+
+def wanted() -> str:
+    return os.environ.get("DAUNTLESS_JOIN", "").strip()
+
+
+def join(address: str, name: str, password: str = "") -> Client:
+    """Connect and pass the host's checks; raises with the host's reason."""
+    host, _, port = address.partition(":")
+    client = Client(Session(host, int(port or DEFAULT_PORT), name, password),
+                    paths.game_root(), paths.cache_dir() / "net-name-tables.json")
+    try:
+        client.open()
+    except name_hash.TablesNotFound as error:
+        raise RuntimeError("could not join %s: %s" % (address, error))
+    until = time.monotonic() + JOIN_LIMIT_S
+    while client.state != "in game":
+        client.update()
+        if client.state == "closed":
+            raise RuntimeError("could not join %s: %s" % (address, client.reason))
+        if time.monotonic() > until:
+            client.leave()
+            raise RuntimeError("could not join %s: timed out" % address)
+        time.sleep(0.01)
+    return client
+
+
+def species_of(script: str) -> int:
+    import Multiplayer.SpeciesToShip as species_to_ship
+    for i in range(1, species_to_ship.MAX_FLYABLE_SHIPS):
+        if species_to_ship.GetScriptFromSpecies(i).lower() == script.lower():
+            return i
+    raise ValueError("no ship players can fly is called %r" % script)
+
+
+def Initialize(pMission):
+    global _world
+    import LoadBridge
+    import MissionLib
+    from engine.net import weapons, world
+
+    shutdown()
+    script = os.environ.get("DAUNTLESS_SHIP", "Galaxy").strip()
+    species = species_of(script)
+    client = join(wanted(),
+                  os.environ.get("DAUNTLESS_PLAYER_NAME", "Player").strip(),
+                  os.environ.get("DAUNTLESS_PASSWORD", ""))
+    pSet = world.load_region(world.region_name(client.system_index))
+    LoadBridge.Load("SovereignBridge" if script == "Sovereign" else "GalaxyBridge")
+    pPlayer = MissionLib.CreatePlayerShip(script, pSet, "Player", "")
+    _world = world.World(client, pSet, pPlayer, species)
+    weapons.active = _world.weapons
+    for event_type in (App.ET_TORPEDO_FIRED, App.ET_WEAPON_FIRED):
+        App.g_kEventManager.AddBroadcastPythonFuncHandler(
+            event_type, pMission, "engine.net.weapons.on_fired")
+
+
+def tick():
+    """Once per game tick; nothing when no match is on."""
+    if _world is not None:
+        _world.tick(time.monotonic())
+
+
+def shutdown():
+    """Leave the match, if in one."""
+    global _world
+    from engine.net import weapons
+    weapons.active = None
+    if _world is not None:
+        _world.client.leave()
+        _world = None

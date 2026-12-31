@@ -1,0 +1,111 @@
+# Written from OpenBC (GPL-3.0-or-later): its ship scraper's rule
+"""The systems block of a ship's create message, from the ship's own hardpoints.
+
+A host checks this block against its data for the ship's class, so the order
+and shape come from what the ship's hardpoint file put in its property set,
+in the order LoadPropertySet added it: the top-level systems, each with its
+emitters, tubes, beams or engines under it.
+"""
+
+from engine.appc import properties as p
+from engine.net.codec import Writer
+
+_CHILDREN = (p.PhaserProperty, p.PulseWeaponProperty, p.TorpedoTubeProperty,
+             p.EngineProperty)          # tractor beams are phasers by class
+_TOP = (p.HullProperty, p.ShieldProperty, p.PowerProperty,
+        p.RepairSubsystemProperty, p.SensorProperty, p.ImpulseEngineProperty,
+        p.WarpEngineProperty, p.WeaponSystemProperty,
+        p.CloakingSubsystemProperty)
+
+
+def _kind(prop) -> str:
+    for cls, kind in ((p.TractorBeamProperty, "tractor"),
+                      (p.PhaserProperty, "phaser"),
+                      (p.PulseWeaponProperty, "pulse"),
+                      (p.TorpedoTubeProperty, "torpedo"),
+                      (p.EngineProperty, "engine"),
+                      (p.ShieldProperty, "shield"),
+                      (p.PowerProperty, "power"),
+                      (p.HullProperty, "hull"),
+                      (p.CloakingSubsystemProperty, "cloak"),
+                      (p.WeaponSystemProperty, "weapons"),
+                      (p.ImpulseEngineProperty, "impulse"),
+                      (p.WarpEngineProperty, "warp")):
+        if isinstance(prop, cls):
+            return kind
+    return "powered"
+
+
+def _parent_of(prop):
+    """Which system an emitter, tube or engine belongs to."""
+    if isinstance(prop, p.TractorBeamProperty):
+        return p.WeaponSystemProperty.WST_TRACTOR
+    if isinstance(prop, p.PhaserProperty):
+        return p.WeaponSystemProperty.WST_PHASER
+    if isinstance(prop, p.PulseWeaponProperty):
+        return p.WeaponSystemProperty.WST_PULSE
+    if isinstance(prop, p.TorpedoTubeProperty):
+        return p.WeaponSystemProperty.WST_TORPEDO
+    return "warp" if prop.GetEngineType() == p.EngineProperty.EP_WARP else "impulse"
+
+
+def system_list(properties):
+    """[(property, [child properties])] in the order the host expects."""
+    tops, by_key, children = [], {}, []
+    for prop in properties:
+        if isinstance(prop, _CHILDREN):
+            children.append(prop)
+        elif isinstance(prop, _TOP):
+            entry = (prop, [])
+            tops.append(entry)
+            if isinstance(prop, p.TorpedoSystemProperty):
+                by_key[p.WeaponSystemProperty.WST_TORPEDO] = entry
+            elif isinstance(prop, p.WeaponSystemProperty):
+                by_key[prop.GetWeaponSystemType()] = entry
+            elif isinstance(prop, p.ImpulseEngineProperty):
+                by_key["impulse"] = entry
+            elif isinstance(prop, p.WarpEngineProperty):
+                by_key["warp"] = entry
+    for prop in children:
+        entry = by_key.get(_parent_of(prop))
+        if entry:
+            entry[1].append(prop)
+    return tops
+
+
+def ship_properties(ship):
+    listed = ship.GetPropertySet().GetPropertyList()
+    listed.TGBeginIteration()
+    out = [listed.TGGetNext().GetProperty() for _ in range(listed.TGGetNumItems())]
+    listed.TGDoneIterating()
+    return out
+
+
+def fresh_systems(ship) -> bytes:
+    """The block for a ship that has just been made: everything whole, sliders
+    at 100%, cloak off, first torpedo kind, phasers on their normal setting."""
+    w = Writer()
+    for prop, children in system_list(ship_properties(ship)):
+        for _ in range(1 + len(children)):
+            w.u8(0xFF)
+        kind = _kind(children[0] if children and _kind(prop) == "weapons"
+                     else prop)
+        if kind == "power":
+            w.u8(0xFF).u8(0xFF)                 # both batteries full
+            continue
+        percent = -100 if kind == "cloak" else 100
+        if kind not in ("hull", "shield"):
+            w.u8(percent & 0xFF)
+        if kind == "shield":
+            w.u8(percent)
+            for _ in range(6):
+                w.u8(0xFF)
+        elif kind == "torpedo":
+            w.bit(False).u8(0)
+        elif kind == "phaser":
+            w.bit(False).u8(1)
+        elif kind == "tractor":
+            w.bit(False).u8(1)
+        elif kind in ("pulse", "cloak"):
+            w.bit(False)
+    return w.bytes()

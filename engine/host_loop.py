@@ -7380,6 +7380,8 @@ def reset_mission_state(renderer=None) -> None:
     docs/reference/architecture/test-suite-memory.md). Add a new
     mission-scoped registry HERE, never in only one of the two callers.
     """
+    from engine.net import mission as _net_mission
+    _net_mission.shutdown()                 # leave a server's match
     from engine.appc import ship_lifecycle
     ship_lifecycle.reset()
     # BRIDGE (cinematic director, spec §6): removed when the camera stack goes native
@@ -11060,6 +11062,9 @@ def _run_frame_sim(ctx: FrameSimContext, *, mx: float, my: float,
     # per GAME TICK, never once per frame (see _frame_game_dt).
     def _whole_tick():
         nonlocal _ships_this_tick
+        # A match on a server: what the host said, before motion carries it on.
+        from engine.net import mission as _net_mission
+        _net_mission.tick()
         _tick_gameloop()
         # The tick may have killed or spawned a ship: the list is
         # materialized once per tick, after its GameLoop tick, and both
@@ -11568,6 +11573,10 @@ def run(mission_name: Optional[str] = None,
         _env_mission = _os.environ.get('DAUNTLESS_MISSION', '').strip()
         if _env_mission:
             mission_name = _env_mission
+        # DAUNTLESS_JOIN=host:port boots straight into that server's match.
+        from engine.net import mission as _net_mission
+        if _net_mission.wanted():
+            mission_name = _net_mission.MODULE
 
     boot_quickbattle = mission_name is None
 
