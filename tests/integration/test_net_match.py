@@ -295,3 +295,13 @@ def test_after_a_loss_the_new_ship_is_a_new_one(region):
     finally:
         ship_death.reset()
         _set_current_game(None)
+
+
+def test_another_ship_carries_its_players_name(region):
+    told, match, theirs = _armed(region)
+    assert theirs.GetName() == "Kirk"
+    told.events = [("ship", msg.ShipCreate(0x400400FF, 3, (0.0, 40.0, 0.0),
+                                           (1.0, 0.0, 0.0, 0.0), 0.0, "Kirk",
+                                           "Multi1"))]
+    match.tick(2.0)
+    assert match.ships[0x400400FF].GetName() == "Kirk 2"

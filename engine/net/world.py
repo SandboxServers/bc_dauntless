@@ -81,7 +81,10 @@ class World:
         pShip = species_to_ship.CreateShip(told.species)
         if pShip is None:
             return                  # a class this install does not have
-        name = "%s (%d)" % (told.name, told.object_id & 0xFFFFFF)
+        name, again = told.name, 1
+        while not App.IsNull(self.set.GetObject(name)):
+            again += 1              # a wreck or a namesake still has it
+            name = "%s %d" % (told.name, again)
         self.set.AddObjectToSet(pShip, name)
         pShip.SetHurtable(0)
         self.ships[told.object_id] = pShip
