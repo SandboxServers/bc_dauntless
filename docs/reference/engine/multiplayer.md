@@ -23,6 +23,7 @@ player. It does not host.
 | `client.py` | join flow; who and what is in the match |
 | `ship_state.py` | the ship's system list, from its hardpoints |
 | `world.py`, `mission.py` | the match in the engine, pumped once per tick from the host loop |
+| `features/match_flow.py` | rules, teams, scores, round end and restart; drawn by `engine/ui/net_score_panel.py` |
 
 ## Who decides what
 
@@ -46,6 +47,23 @@ Our ship's collisions are reported (`[15]`) when the match has collision damage
 on: the engine finds the contact and bounces, the host works out the damage.
 At most one report per 0.125 s for each thing touched.
 
+Cloaking both ways, as one bit of the ship updates (original games send no
+StartCloak or StopCloak message), run by the engine's own cloak. It runs as long
+as the engine's takes, which may not be the 5 seconds a host counts.
+
+Warp between the regions of a map that has several (Albirea, Poseidon): the
+course menu, our warp told to the host, and others warping out and in. A ship in
+another region is not here to see or target.
+
+Chat (`]`) and team chat (`\`) both ways, the server's own messages, and the
+game's notices when a player joins or leaves (the host tells of a leaver only if
+they had a ship).
+
+A score table with the time and score limit, lines for kills, a screen at the
+end of a round, and on the host's restart a fresh ship. In team matches
+`DAUNTLESS_TEAM=1` or `2` picks the side; without it, the side with fewer
+players.
+
 Server lists on the join screen: LAN and Internet, with name, game type, map,
 players, ping, password and version (as the server says it, "60"), sorting and
 Refresh; picking a row fills in the address. A list is searched only when
@@ -63,10 +81,13 @@ Server lists: no contact with a real master or an original host has been tried,
 the list exchange is from OpenBC's description alone, the game folder's
 `masterserver.txt` is not read, and the choice of list is not remembered.
 
-A ship selection screen after dying (you come back in the same class),
-reports for a slide along another ship (the engine tells only of a closing
-contact), cloak, warp, chat display, teams, scores, round end and
-restart, a join screen, original (retail) hosts.
+In the match: reports for a slide along another ship (the engine tells only of
+a closing contact), a screen for choosing a team, team-mates shown as friendly,
+the restart request, shields shown switched off under a cloak, and courses for
+more than the last map on a server running all maps. Ship selection opens after
+dying, not at a new round. Original (retail) hosts have not been tried with the
+engine. Nothing of the menus, chat or scores has been seen in a build with the
+overlay.
 
 ## Tests
 
