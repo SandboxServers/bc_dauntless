@@ -500,7 +500,11 @@ def _kill(rig, r):
     rig.face_off()
     rig.run(1.0)
     victim, victim_ship = them.object_id, rig.theirs()
-    # The lab's orders leave it one touch from the end; the shot is ours.
+    # The ram was on our nose, where the Vor'cha's one phaser bank sits: the
+    # lab mends it. It then leaves the other ship one touch from the end; the
+    # shot is ours.
+    rig.order("condition Kirk 2000 Disruptor")
+    rig.run(3.0)                        # until we have heard it is whole
     rig.order("condition Alpha 0 Shield_Generator")
     rig.order("hull Alpha 1")
     mark = rig.mark()
