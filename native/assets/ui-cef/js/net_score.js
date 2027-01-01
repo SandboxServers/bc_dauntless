@@ -43,7 +43,13 @@ function setNetScore(state) {
   if (!root) return;
   root.textContent = "";
   if (!state || !state.on) return;
-  if (state.over) {
+  if (state.story) {                    // no table, and no next round
+    if (state.over) {
+      const box = netScoreEl("div", "net-score__end");
+      box.appendChild(netScoreEl("div", "net-score__title", state.over));
+      root.appendChild(box);
+    }
+  } else if (state.over) {
     const box = netScoreBox("net-score__end", state);
     box.insertBefore(netScoreEl("div", "net-score__title", state.over),
                      box.firstChild);

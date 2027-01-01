@@ -34,6 +34,10 @@ def snapshot(client) -> dict:
         teams = [{"name": "Team %d" % (i + 1), "kills": kills, "score": score,
                   "mine": match.team == i}
                  for i, (kills, score) in enumerate(match.totals)]
+    if getattr(client, "story", None) is not None:      # a story keeps no score
+        return {"on": True, "story": True, "over": over and "The mission is over",
+                "clock": None, "limit": None, "teams": None, "rows": [],
+                "notices": match.notices()}
     return {"on": True, "over": over, "clock": clock, "limit": limit,
             "teams": teams, "rows": match_flow.rows(client),
             "notices": match.notices()}

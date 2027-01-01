@@ -219,6 +219,8 @@ class World:
             return
         # The host's clock: its settings' time, carried on by ours.
         game_time = now + self._host_clock
+        # Runs on while our ship is lost or the round is over.
+        features.call("watch", self, now)
         if not self.own_id:
             self._spawn()
         if self._back_at is not None:
