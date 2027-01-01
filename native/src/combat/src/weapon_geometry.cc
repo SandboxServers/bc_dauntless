@@ -230,8 +230,18 @@ bool emitter_in_arc(const SubsystemRow& e, const double* rot, const Vec3& aim) {
     const double yaw_lo = (b < a) ? b : a, yaw_hi = (b < a) ? a : b;
     const double c = e._arc_height_lo, d = e._arc_height_hi;
     const double pitch_lo = (d < c) ? d : c, pitch_hi = (d < c) ? c : d;
-    return (yaw_lo <= yaw && yaw <= yaw_hi) &&
-           (pitch_lo <= pitch && pitch <= pitch_hi);
+    const auto holds = [&](double y, double p) {
+        return (yaw_lo <= y && y <= yaw_hi) && (pitch_lo <= p && p <= pitch_hi);
+    };
+    if (holds(yaw, pitch)) return true;
+    // Some stock arcs reach past straight up or straight down (CardHybrid
+    // dorsal beams: 30 to 165 degrees). The same direction is then also 'the
+    // opposite yaw, carried over the top', which is how the original's banks
+    // answer when asked what they can hit.
+    constexpr double kPi = 3.14159265358979323846;
+    const double over_yaw = yaw > 0.0 ? yaw - kPi : yaw + kPi;
+    const double over_pitch = (pitch > 0.0 ? kPi : -kPi) - pitch;
+    return holds(over_yaw, over_pitch);
 }
 
 // ── weapon_subsystems.py:483 _emitter_forward_world (skew=False) ────────────
