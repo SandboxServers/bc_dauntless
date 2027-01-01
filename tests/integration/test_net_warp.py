@@ -71,6 +71,7 @@ def game(monkeypatch):
     helm.CreateMenus()
     warp.configure_warp_hooks(realize=None, teardown=None)
     yield game
+    features.call("stopped")            # a test's match is left as a real one is
     warp.configure_warp_vfx()
     warp_vfx.get().stop()
     if saved is not None:
