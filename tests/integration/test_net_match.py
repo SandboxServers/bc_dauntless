@@ -192,6 +192,27 @@ def test_held_phasers_are_told_once_and_let_go_once(region):
     assert (stop.opcode, stop.weapon) == (msg.STOP_FIRING, start.weapon)
 
 
+def test_a_new_target_stops_held_phasers_as_the_original_does(region):
+    told, match, first = _armed(region)
+    told.events = [("ship", msg.ShipCreate(0x4007FFFF, 3, (8.0, 18.0, 0.0),
+                                           (0.0, 0.0, 0.0, 1.0), 0.0, "Second",
+                                           "Multi1"))]
+    match.tick(1.1)
+    ours = match.player_ship
+    system = ours.GetPhaserSystem()
+    system.StartFiring(first)
+    match.weapons.tell()
+    told.session.sent.clear()
+    ours.SetTarget(match.ships[0x4007FFFF].GetName())
+    match.weapons.tell()
+    match.weapons.tell()
+    assert [msg.parse_fire(m).opcode for m in told.session.sent] == [msg.STOP_FIRING]
+    assert not system.IsFiring()
+    system.StartFiring(match.ships[0x4007FFFF])     # the next press
+    match.weapons.tell()
+    assert msg.parse_fire(told.session.sent[-1]).target == 0x4007FFFF
+
+
 def test_anothers_shots_are_fired_on_their_ship(region):
     told, match, theirs = _armed(region)
     parts = weapons.part_numbers(theirs)

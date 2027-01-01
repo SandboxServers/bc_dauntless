@@ -52,7 +52,7 @@ def _unit(v):
 class Weapons:
     def __init__(self, world):
         self.world = world
-        self.held = set()           # system ids we told the host we hold
+        self.held = {}              # system id we told the host we hold: our target then
         self._parts = part_numbers(world.player_ship)
 
     # -- ours -----------------------------------------------------------------
@@ -69,6 +69,8 @@ class Weapons:
     def tell(self):
         """Once a tick: what we have started or stopped holding."""
         session = self.world.client.session
+        target_now = self._wire_id_of(self.world.player_ship.GetTarget())
+        self._stop_on_new_target(target_now)
         firing = {}
         for system, _ in _each(self.world.player_ship, _HELD):
             number = self._parts.get(system.GetName())
@@ -80,9 +82,20 @@ class Weapons:
                 if target is None:
                     target = self.world.player_ship.GetTarget()
                 session.send(msg.start_firing(system_id, self._wire_id_of(target)))
-        for system_id in self.held - set(firing):
+        for system_id in set(self.held) - set(firing):
             session.send(msg.stop_firing(system_id))
-        self.held = set(firing)
+        self.held = {i: self.held.get(i, target_now) for i in firing}
+
+    def _stop_on_new_target(self, target_now):
+        """The original stops its phasers when the target is changed while the
+        trigger is held, and waits for the next press. The engine would turn
+        them on the new target, which the host is never told."""
+        phasers = self.world.player_ship.GetPhaserSystem()
+        if phasers is None:
+            return
+        system_id = self.world.own_id + self._parts.get(phasers.GetName(), 0)
+        if self.held.get(system_id, target_now) != target_now:
+            phasers.StopFiring()
 
     def fired(self, event):
         """A torpedo or bolt left one of our weapons: tell the host."""
