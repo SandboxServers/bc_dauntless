@@ -215,3 +215,15 @@ def test_health_goes_round_the_system_list_from_where_it_starts():
     assert core.batteries == (1.0, 0.0)
     assert (hull.index, hull.condition) == (0, 0.2)
     assert shields.power is None and shields.shields[1] == 0.0
+
+
+@pytest.mark.parametrize("new_name", ["", "Kirk 2"])
+@pytest.mark.parametrize("modem", [False, True])
+@pytest.mark.parametrize("collisions", [False, True])
+def test_every_setting_is_read_on_its_own(collisions, modem, new_name):
+    w = Writer().u8(0).f32(12.5).bit(collisions).bit(modem).u8(3)
+    w.u16(6).raw(b"Multi1").bit(bool(new_name))
+    if new_name:
+        w.i32(len(new_name)).raw(new_name.encode("utf-16-le"))
+    told = msg.parse_settings(w.bytes())
+    assert told == msg.Settings(12.5, collisions, 3, "Multi1", new_name)
