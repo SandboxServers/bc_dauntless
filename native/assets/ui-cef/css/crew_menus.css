@@ -38,6 +38,12 @@
 .crew-menu__row.disabled { opacity: 0.4; cursor: default; }
 .crew-menu__row.disabled:hover { background: transparent; }
 
+/* A list longer than the screen (Set Course with many systems) scrolls. */
+#crew-menu-host .crew-menu > .bc-panel__body {
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
 /* AutoChoose buttons (Manual Aim, Phasers Only, Target At Will): BC draws a
    chosen button in its highlighted colour; we tint the row and add a check. */
 .crew-menu__row--chosen { background: rgba(216, 94, 86, 0.28); }

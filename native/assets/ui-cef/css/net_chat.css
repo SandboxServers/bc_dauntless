@@ -1,0 +1,33 @@
+/* Chat in a match on a server: the lines, and the input while typing. */
+#net-chat {
+  position: absolute;
+  left: 50%;
+  top: 9vh;                       /* below the letterbox bar */
+  transform: translateX(-50%);
+  width: 44vw;
+  pointer-events: none;
+  font-family: "Antonio", sans-serif;
+  font-size: 14px;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+.net-chat__line { overflow-wrap: anywhere; }
+.net-chat__line--team { color: #9fd0ff; }
+.net-chat__line--notice { color: #d88450; }
+#net-chat-entry {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 4px 10px;
+  background: rgba(10, 10, 16, 0.85);
+  border-left: 4px solid rgb(216, 94, 86);
+}
+#net-chat-entry[hidden] { display: none; }
+#net-chat-input {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: #fff;
+  font: inherit;
+}

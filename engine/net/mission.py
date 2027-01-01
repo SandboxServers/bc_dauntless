@@ -1,0 +1,127 @@
+"""A mission that is a match on somebody's server.
+
+DAUNTLESS_JOIN=host[:port] boots it (see host_loop.run). DAUNTLESS_PLAYER_NAME,
+DAUNTLESS_SHIP (a ship script name such as Galaxy) and DAUNTLESS_PASSWORD are
+optional.
+"""
+
+import os
+import time
+
+import App
+
+from engine import paths
+from engine.net import features, name_hash
+from engine.net.client import Client
+from engine.net.session import Session
+
+MODULE = "engine.net.mission"
+DEFAULT_PORT = 22101
+JOIN_LIMIT_S = 40.0
+
+_world = None
+_prepared = None    # (client, ship script) the join screen got in with
+
+
+def wanted() -> str:
+    return os.environ.get("DAUNTLESS_JOIN", "").strip()
+
+
+def connect(address: str, name: str, password: str = "") -> Client:
+    """Start connecting; the caller pumps update() until "in game"."""
+    host, _, port = address.partition(":")
+    client = Client(Session(host, int(port or DEFAULT_PORT), name, password),
+                    paths.game_root(), paths.cache_dir() / "net-name-tables.json")
+    try:
+        client.open()
+    except name_hash.TablesNotFound as error:
+        raise RuntimeError("could not join %s: %s" % (address, error))
+    return client
+
+
+def join(address: str, name: str, password: str = "") -> Client:
+    """Connect and pass the host's checks; raises with the host's reason."""
+    client = connect(address, name, password)
+    until = time.monotonic() + JOIN_LIMIT_S
+    while client.state != "in game":
+        client.update()
+        if client.state == "closed":
+            raise RuntimeError("could not join %s: %s" % (address, client.reason))
+        if time.monotonic() > until:
+            client.leave()
+            raise RuntimeError("could not join %s: timed out" % address)
+        time.sleep(0.01)
+    return client
+
+
+def prepare(client: Client, script: str):
+    """The next Initialize takes this client, not the environment's."""
+    global _prepared
+    _prepared = (client, script)
+
+
+def species_of(script: str) -> int:
+    import Multiplayer.SpeciesToShip as species_to_ship
+    for i in range(1, species_to_ship.MAX_FLYABLE_SHIPS):
+        if species_to_ship.GetScriptFromSpecies(i).lower() == script.lower():
+            return i
+    raise ValueError("no ship players can fly is called %r" % script)
+
+
+def Initialize(pMission):
+    global _world, _prepared
+    import LoadBridge
+    import MissionLib
+    from engine.net import weapons, world
+
+    shutdown()
+    prepared, _prepared = _prepared, None
+    if prepared:
+        client, script = prepared
+        species = species_of(script)
+    else:
+        script = os.environ.get("DAUNTLESS_SHIP", "Galaxy").strip()
+        species = species_of(script)
+        client = join(wanted(),
+                      os.environ.get("DAUNTLESS_PLAYER_NAME", "Player").strip(),
+                      os.environ.get("DAUNTLESS_PASSWORD", ""))
+    pSet = world.load_region(world.region_name(client.system_index))
+    LoadBridge.Load("SovereignBridge" if script == "Sovereign" else "GalaxyBridge")
+    _world = world.World(client, pSet, new_ship(pSet, script), species,
+                         lambda: new_ship(pSet, script))
+    weapons.active = _world.weapons
+    for event_type in (App.ET_TORPEDO_FIRED, App.ET_WEAPON_FIRED):
+        App.g_kEventManager.AddBroadcastPythonFuncHandler(
+            event_type, pMission, "engine.net.weapons.on_fired")
+    features.call("started", _world, pMission)
+
+
+def new_ship(pSet, script):
+    """The player's ship, a fresh one if there was one before."""
+    import MissionLib
+    from engine.appc import ship_death
+
+    old = App.Game_GetCurrentGame().GetPlayer()
+    if old is not None:
+        # The game's script keeps a player who is not dead yet: our engine
+        # may still be burning the ship the host has already given up.
+        ship_death.forget(old)
+        old.SetDead()
+    return MissionLib.CreatePlayerShip(script, pSet, "Player", "")
+
+
+def tick():
+    """Once per game tick; nothing when no match is on."""
+    if _world is not None:
+        _world.tick(time.monotonic())
+
+
+def shutdown():
+    """Leave the match, if in one."""
+    global _world
+    from engine.net import weapons
+    weapons.active = None
+    if _world is not None:
+        features.call("stopped")
+        _world.client.leave()
+        _world = None

@@ -25,6 +25,9 @@
     <link rel="stylesheet" href="css/mods_screen.css">
     <link rel="stylesheet" href="css/boot_notice.css">
     <link rel="stylesheet" href="css/perf_monitor.css">
+    <link rel="stylesheet" href="css/net_chat.css">
+    <link rel="stylesheet" href="css/net_screens.css">
+    <link rel="stylesheet" href="css/net_score.css">
 </head>
 <body>
     <!-- Target reticle text labels (name above box, range/speed below),
@@ -239,6 +242,55 @@
          keyboard-capture contract for the rename and preset-name fields
          (cef-text-input-keyboard-capture-design §4.4), so the menu, overlay
          and toast live INSIDE the section. Reuses the cp-* modal chrome. -->
+    <section id="next-ship" class="cp-modal-layer">
+      <div class="cp-modal">
+        <div class="cp-header">Your ship was lost</div>
+        <div class="net-body">
+          <div class="net-note">Choose a ship for your next life. Esc takes the same one again.</div>
+          <div id="ns-ships" class="net-ships"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="join-server" class="cp-modal-layer" data-panel="join-server">
+      <div class="cp-modal">
+        <div class="cp-header">Join Server</div>
+        <div class="net-body">
+          <div id="js-tabs" class="net-tabs">
+            <button type="button" data-tab="direct" onclick="dauntlessEvent('join-server/tab:direct')">Address</button>
+            <button type="button" data-tab="lan" onclick="dauntlessEvent('join-server/tab:lan')">LAN</button>
+            <button type="button" data-tab="internet" onclick="dauntlessEvent('join-server/tab:internet')">Internet</button>
+          </div>
+          <div id="js-browse" class="net-browse">
+            <div id="js-heads" class="net-row net-row--head">
+              <button type="button" data-sort="name" onclick="dauntlessEvent('join-server/sort:name')">Name</button>
+              <button type="button" data-sort="type" onclick="dauntlessEvent('join-server/sort:type')">Type</button>
+              <span>Map</span>
+              <button type="button" data-sort="players" onclick="dauntlessEvent('join-server/sort:players')">Players</button>
+              <button type="button" data-sort="ping" onclick="dauntlessEvent('join-server/sort:ping')">Ping</button>
+              <span>Password</span>
+              <span>Version</span>
+            </div>
+            <div id="js-rows" class="net-rows"></div>
+            <div id="js-detail" class="net-detail"></div>
+            <div class="net-list-foot">
+              <span id="js-list-status"></span>
+              <button type="button" class="cp-done-button" id="js-refresh" onclick="dauntlessEvent('join-server/refresh')">Refresh</button>
+            </div>
+          </div>
+          <label class="net-field"><span>Address</span><input id="js-address" type="text" maxlength="80" spellcheck="false"></label>
+          <label class="net-field"><span>Player name</span><input id="js-name" type="text" maxlength="31" spellcheck="false"></label>
+          <label class="net-field"><span>Password</span><input id="js-password" type="password" maxlength="31"></label>
+          <div id="js-ships" class="net-ships"></div>
+          <div id="js-status" class="net-status"></div>
+        </div>
+        <div class="cp-footer">
+          <button class="cp-done-button" onclick="dauntlessEvent('join-server/cancel')">Cancel</button>
+          <button class="cp-done-button" id="js-join" onclick="dauntlessEvent('join-server/join')">Join</button>
+        </div>
+      </div>
+    </section>
+
     <section id="quick-battle-setup" class="cp-modal-layer" data-panel="quick-battle-setup">
       <div class="cp-modal cp-modal--large qbs-modal">
         <div class="cp-header">Quick Battle Setup</div>
@@ -1225,6 +1277,7 @@
     <!-- #sdk-infobox: centred modal stack for MissionLib info boxes.
          Spec: docs/superpowers/specs/2026-06-17-sdk-info-box-rendering-design.md -->
     <div id="sdk-infobox"></div>
+    <div id="net-score"></div>
 
     <script src="js/mission_picker.js"></script>
     <script src="js/pause_menu.js"></script>
@@ -1236,6 +1289,7 @@
     <script src="panels/ship_display/subsystem_picker.js"></script>
     <script src="panels/weapons_display/weapons_display.js"></script>
     <script src="js/sdk_mirror.js"></script>
+    <script src="js/net_score.js"></script>
     <script src="js/crew_menus.js"></script>
     <script src="js/tactical_orders.js"></script>
     <script src="js/character_tooltip.js"></script>
@@ -1253,6 +1307,14 @@
     <script src="js/mods_screen.js"></script>
     <script src="js/boot_notice.js"></script>
     <script src="js/perf_monitor.js"></script>
+    <script src="js/net_screens.js"></script>
     <script src="js/modal_layer.js"></script>
+    <!-- Chat in a match on a server (engine/net/features/chat.py). -->
+    <div id="net-chat" data-panel="net-chat" hidden>
+        <div id="net-chat-log"></div>
+        <div id="net-chat-entry" hidden><span id="net-chat-label"></span><input
+            id="net-chat-input" type="text" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <script src="js/net_chat.js"></script>
 </body>
 </html>

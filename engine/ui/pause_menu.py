@@ -169,7 +169,8 @@ def default_pause_menu(*,
                       on_exit: _Handler,
                       on_configuration: _Handler,
                       on_resume: _Handler,
-                      on_quit_manage_mods: Optional[_Handler] = None) -> PauseMenuModel:
+                      on_quit_manage_mods: Optional[_Handler] = None,
+                      on_join_server: Optional[_Handler] = None) -> PauseMenuModel:
     """Build the dauntless default pause menu: Resume +
     Configuration + Exit Program.
 
@@ -193,9 +194,12 @@ def default_pause_menu(*,
     m = PauseMenuModel()
     m.add_item("Resume",        "resume",        on_resume)
     m.add_item("Configuration", "configuration", on_configuration)
+    if on_join_server is not None:
+        m.add_item("Join Server\u2026", "join-server-open", on_join_server)
 
     if dev_mode.is_enabled():
-        used: set[str] = {"resume", "configuration", "exit", "quit-manage-mods"}
+        used: set[str] = {"resume", "configuration", "exit", "quit-manage-mods",
+                          "join-server-open"}
         for label, handler in dev_mode.dev_pause_menu_entries():
             action_id = _slugify_action_id(label, used)
             used.add(action_id)

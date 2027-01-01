@@ -1,0 +1,156 @@
+# Written from OpenBC (GPL-3.0-or-later): its weapon message docs and server code
+"""Shots in a match: ours told to the host, the others' fired on their ships.
+
+A weapon is named on the wire by its ship's id plus its part number: its place,
+from 1, in the list the ship's hardpoint file loaded. Phasers and tractors are
+held (start and stop); torpedoes and pulse bolts are single shots. Damage is the
+host's business: ships here are not hurtable.
+"""
+
+import math
+
+import App
+
+from engine.net import messages as msg, ship_state
+
+_HELD = ("GetPhaserSystem", "GetTractorBeamSystem")
+_SHOOTING = ("GetTorpedoSystem", "GetPulseWeaponSystem")
+
+#: Where the fired events of the engine go while a match is on.
+active = None
+
+
+def on_fired(listener, event):
+    """Broadcast handler for ET_TORPEDO_FIRED and ET_WEAPON_FIRED."""
+    if active is not None:
+        active.fired(event)
+
+
+def part_numbers(ship) -> dict:
+    """Name to number, as the host counts: the subsystems in the order the
+    hardpoints added them. Emitters, viewpoints and the ship's own entry take
+    no number."""
+    return {prop.GetName(): number for number, prop in
+            enumerate(filter(ship_state.is_part,
+                             ship_state.ship_properties(ship)), 1)}
+
+
+def _each(ship, getters):
+    """(system, [its emitters]) for those of the getters' systems it has."""
+    for getter in getters:
+        system = getattr(ship, getter)()
+        if system is not None:
+            yield system, [system.GetChildSubsystem(i)
+                           for i in range(system.GetNumChildSubsystems())]
+
+
+def _unit(v):
+    n = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) or 1.0
+    return (v.x / n, v.y / n, v.z / n)
+
+
+class Weapons:
+    def __init__(self, world):
+        self.world = world
+        self.held = set()           # system ids we told the host we hold
+        self._parts = part_numbers(world.player_ship)
+
+    # -- ours -----------------------------------------------------------------
+
+    def _wire_id_of(self, ship):
+        """The host's id of one of the match's ships, or 0."""
+        if ship is None:
+            return 0
+        for object_id, other in self.world.ships.items():
+            if other.GetObjID() == ship.GetObjID():
+                return object_id
+        return 0
+
+    def tell(self):
+        """Once a tick: what we have started or stopped holding."""
+        session = self.world.client.session
+        firing = {}
+        for system, _ in _each(self.world.player_ship, _HELD):
+            number = self._parts.get(system.GetName())
+            if number and system.IsFiring():
+                firing[self.world.own_id + number] = system
+        for system_id, system in firing.items():
+            if system_id not in self.held:
+                target = system.GetTarget()
+                if target is None:
+                    target = self.world.player_ship.GetTarget()
+                session.send(msg.start_firing(system_id, self._wire_id_of(target)))
+        for system_id in self.held - set(firing):
+            session.send(msg.stop_firing(system_id))
+        self.held = set(firing)
+
+    def fired(self, event):
+        """A torpedo or bolt left one of our weapons: tell the host."""
+        for weapon in (event.GetSource(), event.GetDestination()):
+            found = self._own_shooter(weapon)
+            if found:
+                break
+        else:
+            return
+        system, emitter = found
+        target = self.world.player_ship.GetTarget()
+        target_id = self._wire_id_of(target)
+        rotation = self.world.player_ship.GetWorldRotation()
+        direction = _unit(rotation.GetCol(1))
+        if target is not None:
+            at, here = target.GetWorldLocation(), emitter.GetWorldLocation() \
+                if hasattr(emitter, "GetWorldLocation") \
+                else self.world.player_ship.GetWorldLocation()
+            direction = _unit(App.TGPoint3(at.x - here.x, at.y - here.y,
+                                           at.z - here.z))
+        weapon_id = self.world.own_id + self._parts[emitter.GetName()]
+        build = msg.torpedo if system == "GetTorpedoSystem" else msg.pulse
+        self.world.client.session.send(
+            build(weapon_id, self.world.client.player, direction, target_id))
+
+    def _own_shooter(self, weapon):
+        if weapon is None:
+            return None
+        for getter in _SHOOTING:
+            for _, emitters in _each(self.world.player_ship, (getter,)):
+                for emitter in emitters:
+                    if emitter.GetObjID() == weapon.GetObjID():
+                        return getter, emitter
+        return None
+
+    # -- theirs ---------------------------------------------------------------
+
+    def _find(self, weapon_id):
+        """(ship, system, emitter or None) a wire id names, or None."""
+        for object_id, ship in self.world.ships.items():
+            number = weapon_id - object_id
+            if not 0 < number < 0x100:
+                continue
+            names = {n: name for name, n in part_numbers(ship).items()}
+            name = names.get(number)
+            for system, emitters in _each(ship, _HELD + _SHOOTING):
+                if system.GetName() == name:
+                    return ship, system, None
+                for emitter in emitters:
+                    if emitter.GetName() == name:
+                        return ship, system, emitter
+        return None
+
+    def heard(self, fire: msg.Fire):
+        found = self._find(fire.weapon)
+        if found is None:
+            return
+        ship, system, emitter = found
+        target = self.world.ships.get(fire.target)
+        if fire.target == self.world.own_id:
+            target = self.world.player_ship
+        if fire.opcode == msg.STOP_FIRING:
+            system.StopFiring()
+            return
+        if ship.GetAlertLevel() != App.ShipClass.RED_ALERT:
+            ship.SetAlertLevel(App.ShipClass.RED_ALERT)     # weapons on
+        if fire.opcode == msg.START_FIRING and target is not None:
+            ship.SetTarget(target.GetName())
+            system.StartFiring(target)
+        elif emitter is not None:
+            emitter.Fire(target) if target is not None else emitter.FireDumb()

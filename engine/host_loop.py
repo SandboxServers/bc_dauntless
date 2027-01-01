@@ -3343,7 +3343,8 @@ def _apply_pause_menu_side_effects(pause: "_PauseMenuController",
 
 def _apply_crew_menu_side_effects(crew_menu_panel, view_mode, pause, h,
                                   quick_battle_setup_panel=None,
-                                  star_map_panel=None) -> None:
+                                  star_map_panel=None,
+                                  net_panels=()) -> None:
     """Free the mouse cursor while a crew menu (F1-F5) is open on the
     bridge, then re-lock on close.
 
@@ -3387,6 +3388,7 @@ def _apply_crew_menu_side_effects(crew_menu_panel, view_mode, pause, h,
         (quick_battle_setup_panel is not None
          and quick_battle_setup_panel.is_open())
         or (star_map_panel is not None and star_map_panel.is_open())
+        or any(p.is_open() for p in net_panels)
     )
     target = (((view_mode.is_bridge and crew_menu_panel.has_open_menu())
                or modal_open)
@@ -7380,6 +7382,8 @@ def reset_mission_state(renderer=None) -> None:
     docs/reference/architecture/test-suite-memory.md). Add a new
     mission-scoped registry HERE, never in only one of the two callers.
     """
+    from engine.net import mission as _net_mission
+    _net_mission.shutdown()                 # leave a server's match
     from engine.appc import ship_lifecycle
     ship_lifecycle.reset()
     # BRIDGE (cinematic director, spec §6): removed when the camera stack goes native
@@ -11060,6 +11064,9 @@ def _run_frame_sim(ctx: FrameSimContext, *, mx: float, my: float,
     # per GAME TICK, never once per frame (see _frame_game_dt).
     def _whole_tick():
         nonlocal _ships_this_tick
+        # A match on a server: what the host said, before motion carries it on.
+        from engine.net import mission as _net_mission
+        _net_mission.tick()
         _tick_gameloop()
         # The tick may have killed or spawned a ship: the list is
         # materialized once per tick, after its GameLoop tick, and both
@@ -11568,6 +11575,10 @@ def run(mission_name: Optional[str] = None,
         _env_mission = _os.environ.get('DAUNTLESS_MISSION', '').strip()
         if _env_mission:
             mission_name = _env_mission
+        # DAUNTLESS_JOIN=host:port boots straight into that server's match.
+        from engine.net import mission as _net_mission
+        if _net_mission.wanted():
+            mission_name = _net_mission.MODULE
 
     boot_quickbattle = mission_name is None
 
@@ -12424,6 +12435,11 @@ def run(mission_name: Optional[str] = None,
             # stall when the player first opens it from the XO menu.
             _prewarm_quick_battle_panel(quick_battle_setup_panel)
 
+        # Multiplayer: the join screen and the next ship after a loss.
+        from engine.net.features import screens as _net_screens
+        join_panel, next_ship_panel = _net_screens.register(
+            registry, controller, pause)
+
         from engine.ui.pause_menu import default_pause_menu
         def _quit_and_manage_mods():
             # host_main re-executes us with --mods after a normal shutdown.
@@ -12438,6 +12454,7 @@ def run(mission_name: Optional[str] = None,
             on_configuration=configuration_panel.open,
             on_resume=pause.close,
             on_quit_manage_mods=_quit_and_manage_mods,
+            on_join_server=join_panel.open,
         )
         # `registry` was created earlier (before the pause menu) so dev panels
         # could register their menu rows ahead of the snapshot; wire its legacy
@@ -12454,6 +12471,8 @@ def run(mission_name: Optional[str] = None,
         from engine.appc.sdk_mirror_panel import SDKMirrorPanel
         sdk_mirror = SDKMirrorPanel()
         registry.register(sdk_mirror)
+        from engine.ui.net_score_panel import NetScorePanel
+        registry.register(NetScorePanel())      # draws only in a match
         _letterbox_anim = LetterboxAnimator()
         # The 3D star map IS Helm -> Set Course. It satisfies the same
         # on_course_set contract the old list panel did, so the warp button,
@@ -12504,6 +12523,8 @@ def run(mission_name: Optional[str] = None,
         from engine.ui.info_box_panel import InfoBoxPanel
         info_box_panel = InfoBoxPanel()
         registry.register(info_box_panel)
+        from engine.net.features.chat import ChatPanel
+        registry.register(ChatPanel())
         registry.register(configuration_panel)
         registry.register(quick_battle_setup_panel)
         # The panel is NOT opened at boot: the player opens it from the XO
@@ -12705,7 +12726,8 @@ def run(mission_name: Optional[str] = None,
                            ship_property_viewer, ai_inspector,
                            bridge_emitters,
                            configuration_panel, star_map_panel,
-                           quick_battle_setup_panel, info_box_panel]
+                           quick_battle_setup_panel, info_box_panel,
+                           join_panel, next_ship_panel]
 
         # --- Unattended profiling capture -------------------------------
         # DAUNTLESS_PROFILE_FRAMES=N runs N frames with both halves of the
@@ -12935,7 +12957,8 @@ def run(mission_name: Optional[str] = None,
                 _apply_crew_menu_side_effects(
                     crew_menu_panel, view_mode, pause, _h,
                     controller.quick_battle_setup_panel,
-                    star_map_panel)
+                    star_map_panel,
+                    net_panels=(join_panel, next_ship_panel))
                 if pause.is_open:
                     # When a settings modal is open it consumes keyboard
                     # input — pause-menu navigation would otherwise activate
@@ -13237,6 +13260,7 @@ def run(mission_name: Optional[str] = None,
                     _cursor_in_modal = _any_blocker_open((
                         star_map_panel,
                         controller.quick_battle_setup_panel,
+                        next_ship_panel, join_panel,
                     ))
                     # Orders/Maneuvers/Tactics row (#tactical-orders-host):
                     # position:fixed; top:24px; left:264px; right:24px (see
