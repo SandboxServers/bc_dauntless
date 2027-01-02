@@ -14180,6 +14180,9 @@ def run(mission_name: Optional[str] = None,
         if controller.session is not None:
             controller.session.teardown(r)
     finally:
+        # Every way out of the program: menu, window, or an exception.
+        from engine.net import mission as _net_mission
+        _net_mission.leave_for_good()
         gc_freeze.thaw()
         # Its gc.callbacks hook must not outlive run(); a later run() arms
         # again.

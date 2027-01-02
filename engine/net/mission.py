@@ -5,8 +5,10 @@ DAUNTLESS_SHIP (a ship script name such as Galaxy) and DAUNTLESS_PASSWORD are
 optional.
 """
 
+import logging
 import os
 import time
+import weakref
 
 import App
 
@@ -21,6 +23,7 @@ JOIN_LIMIT_S = 45.6         # the original's wait
 
 _world = None
 _prepared = None    # (client, ship script) the join screen got in with
+_clients = weakref.WeakSet()    # every connection we have opened
 
 
 def wanted() -> str:
@@ -41,6 +44,7 @@ def connect(address: str, name: str, password: str = "") -> Client:
         client.open()
     except name_hash.TablesNotFound as error:
         raise RuntimeError("could not join %s: %s" % (address, error))
+    _clients.add(client)
     return client
 
 
@@ -155,3 +159,23 @@ def shutdown():
         features.call("stopped")
         _world.client.leave()
         _world = None
+
+
+def leave_for_good():
+    """The program is ending: say goodbye on every connection, or the server
+    keeps our ship until it gives up on us. That is the match's, and also one
+    the join screen is still making or has not yet handed to the match."""
+    global _prepared
+    _prepared = None
+    # The goodbyes first: what a match has to put back can fail on the way
+    # out of an exception, and must not keep them from being said.
+    for client in list(_clients):
+        if client.state != "closed":
+            try:
+                client.leave()
+            except Exception:
+                logging.getLogger(__name__).exception("leaving the server")
+    try:
+        shutdown()
+    except Exception:
+        logging.getLogger(__name__).exception("leaving the match")
