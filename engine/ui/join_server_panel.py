@@ -140,10 +140,10 @@ class JoinServerPanel(Panel):
     def error(self) -> str:
         return self._error
 
-    def open(self) -> None:
+    def open(self, error: str = "") -> None:
         if not self._fields:
             self._fields = dict(self._initial())
-        self._error = ""
+        self._error = error
         self._tab = "direct"
         self.visible = True
 
