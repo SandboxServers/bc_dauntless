@@ -232,6 +232,8 @@ class Weapons:
             return
         if ship.GetAlertLevel() != App.ShipClass.RED_ALERT:
             ship.SetAlertLevel(App.ShipClass.RED_ALERT)     # weapons on
+            from engine.net.features import switches
+            switches.again(self.world, ship)            # but not what is off
         if fire.opcode == msg.START_FIRING and target is not None:
             ship.SetTarget(target.GetName())
             system.StartFiring(target)
