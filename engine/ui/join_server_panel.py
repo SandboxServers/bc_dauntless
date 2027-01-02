@@ -16,7 +16,7 @@ from urllib.parse import unquote
 
 from engine.ui.panel import Panel
 
-JOIN_LIMIT_S = 40.0
+JOIN_LIMIT_S = 45.6         # the original's wait
 _FIELDS = ("address", "name", "password")
 _TABS = ("direct", "lan", "internet")
 _SORTS = {

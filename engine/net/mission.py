@@ -17,7 +17,7 @@ from engine.net.session import Session
 
 MODULE = "engine.net.mission"
 DEFAULT_PORT = 22101
-JOIN_LIMIT_S = 40.0
+JOIN_LIMIT_S = 45.6         # the original's wait
 
 _world = None
 _prepared = None    # (client, ship script) the join screen got in with
