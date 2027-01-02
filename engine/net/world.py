@@ -17,7 +17,7 @@ from engine.net.codec import CodecError
 SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
 SPAWN_RANGE = 60.0          # game units either side of the region's middle
-BACK_AFTER_S = 2.0          # past the end of the burning, before we return
+BACK_AFTER_S = 0.1          # past the end of the burning, as recorded games have it
 NUMBER_STEP = 0x80          # a next ship's id, past the parts of the last
 
 
