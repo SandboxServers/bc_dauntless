@@ -204,9 +204,11 @@ def parse_state(m: bytes) -> StateUpdate:
 
 
 def state(object_id: int, game_time: float, forward, up, speed: float,
-          position=None, offset=None) -> bytes:
-    """A client's own movement: a whole position, or an offset from the last."""
-    flags = F_FORWARD | F_UP | F_SPEED
+          position=None, offset=None, power=()) -> bytes:
+    """A client's own movement: a whole position, or an offset from the last.
+    power: up to three (system's place, setting byte) pairs of sliders that
+    moved; they are written last, to the end of the message."""
+    flags = F_FORWARD | F_UP | F_SPEED | (F_POWER if power else 0)
     flags |= F_POSITION if position is not None else F_OFFSET
     w = Writer().u8(STATE_UPDATE).i32(object_id).f32(game_time).u8(flags)
     if position is not None:
@@ -215,7 +217,27 @@ def state(object_id: int, game_time: float, forward, up, speed: float,
         w.bit(False)            # no ship-data checksum follows
     else:
         w.cv4(*offset)
-    return w.cv3(*forward).cv3(*up).cf16(speed).bytes()
+    w.cv3(*forward).cv3(*up).cf16(speed)
+    for place, setting in power:
+        w.u8(place).u8(setting)
+    return w.bytes()
+
+
+#: The event class of a one-byte setting, and the two events.
+_ONE_BYTE_EVENT, _PHASER_LEVEL_EVENT = 0x105, 0x008000E0
+_TORPEDO_TYPE_EVENT = 0x008000FE
+
+
+def phaser_level(ship_id: int, system_id: int, level: int) -> bytes:
+    """[12][class][event][ship][phaser system][0 low, 1 medium, 2 high]"""
+    return (Writer().u8(0x12).i32(_ONE_BYTE_EVENT).i32(_PHASER_LEVEL_EVENT)
+            .i32(ship_id).i32(system_id).u8(level).bytes())
+
+
+def torpedo_type(system_id: int, slot: int) -> bytes:
+    """[1B][class][event][tube system][tube system][place in its ammunition]"""
+    return (Writer().u8(0x1B).i32(_ONE_BYTE_EVENT).i32(_TORPEDO_TYPE_EVENT)
+            .i32(system_id).i32(system_id).u8(slot).bytes())
 
 
 def _aim(w: Writer, point):
