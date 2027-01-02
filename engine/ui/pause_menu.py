@@ -28,12 +28,14 @@ _Handler = Callable[[], None]
 class PauseMenuItem:
     """A single row: label + stable action id + handler callable."""
 
-    __slots__ = ("label", "action_id", "handler")
+    __slots__ = ("label", "action_id", "handler", "shown")
 
-    def __init__(self, label: str, action_id: str, handler: _Handler):
+    def __init__(self, label: str, action_id: str, handler: _Handler,
+                 shown: Optional[Callable[[], bool]] = None):
         self.label = label
         self.action_id = action_id
         self.handler = handler
+        self.shown = shown          # None: always
 
 
 class PauseMenuModel:
@@ -54,50 +56,62 @@ class PauseMenuModel:
         # click away".
         self._focused: int = -1
         self._last_pushed: Optional[tuple] = None
+        self.title: Callable[[], str] = lambda: "Game Paused"
 
     # ---- item management -------------------------------------------------
 
     @property
     def items(self) -> List[PauseMenuItem]:
-        return list(self._items)
+        """The rows on show."""
+        return [it for it in self._items if it.shown is None or it.shown()]
 
     @property
     def focused_index(self) -> int:
         return self._focused
 
-    def add_item(self, label: str, action_id: str, handler: _Handler) -> None:
+    def add_item(self, label: str, action_id: str, handler: _Handler,
+                 shown: Optional[Callable[[], bool]] = None,
+                 after: Optional[str] = None) -> None:
+        """A row at the end, or under the row whose action id is `after`."""
         if any(it.action_id == action_id for it in self._items):
             raise ValueError("duplicate action_id: " + action_id)
-        self._items.append(PauseMenuItem(label, action_id, handler))
+        at = len(self._items)
+        for i, it in enumerate(self._items):
+            if it.action_id == after:
+                at = i + 1
+        self._items.insert(at, PauseMenuItem(label, action_id, handler, shown))
 
     # ---- navigation ------------------------------------------------------
 
     def focus_next(self) -> None:
-        if not self._items:
+        rows = len(self.items)
+        if not rows:
             return
         # First arrow key from the unfocused initial state lands on
         # row 0; subsequent presses wrap as usual.
         if self._focused < 0:
             self._focused = 0
         else:
-            self._focused = (self._focused + 1) % len(self._items)
+            self._focused = (self._focused + 1) % rows
 
     def focus_prev(self) -> None:
-        if not self._items:
+        rows = len(self.items)
+        if not rows:
             return
         # First arrow key from the unfocused initial state lands on
         # the last row, matching most desktop list-nav conventions.
         if self._focused < 0:
-            self._focused = len(self._items) - 1
+            self._focused = rows - 1
         else:
-            self._focused = (self._focused - 1) % len(self._items)
+            self._focused = (self._focused - 1) % rows
 
     def activate(self) -> None:
         """Fire the focused row's handler. No-op when there is no
         focused row (initial state, or empty list)."""
-        if not self._items or self._focused < 0:
+        rows = self.items
+        if not 0 <= self._focused < len(rows):
             return
-        self._items[self._focused].handler()
+        rows[self._focused].handler()
 
     def dispatch_event(self, action_id: str) -> bool:
         """Fire the handler whose item matches ``action_id``. Used by
@@ -105,7 +119,7 @@ class PauseMenuModel:
         dauntless://event/<id>, the C++ intercept calls Python, and
         Python lands here. Returns True if a matching item was found,
         False otherwise (unknown event names are ignored)."""
-        for it in self._items:
+        for it in self.items:
             if it.action_id == action_id:
                 it.handler()
                 return True
@@ -138,9 +152,11 @@ class PauseMenuModel:
         does not touch CEF; callers thread the string through
         `cef_execute_javascript` themselves.
         """
+        rows, title = self.items, self.title()
         snapshot = (
-            tuple((it.label, it.action_id) for it in self._items),
+            tuple((it.label, it.action_id) for it in rows),
             self._focused,
+            title,
         )
         if snapshot == self._last_pushed:
             return None
@@ -148,9 +164,10 @@ class PauseMenuModel:
         payload = {
             "items": [
                 {"label": it.label, "action": it.action_id}
-                for it in self._items
+                for it in rows
             ],
             "focused": self._focused,
+            "title": title,
         }
         return "setPauseMenu(" + json.dumps(payload) + ");"
 

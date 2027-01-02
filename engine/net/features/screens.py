@@ -16,6 +16,9 @@ _LABELS = {"BirdOfPrey": "Bird of Prey", "Vorcha": "Vor'cha",
 _choice = None          # the ship choice panel, once the page has one
 _menu = None            # (join panel, pause menu), once there is a page
 _asks = False           # the match was joined from the screen: ask for a side
+_controller = None      # the host loop's, to change missions with
+_before = None          # the mission the player was in before joining
+HOME = "QuickBattle"    # where the game starts
 
 # The team modes' sides, in the host's order (team 0, team 1).
 _SIDES = {"Mission2": ("Team 1", "Team 2"),
@@ -81,14 +84,16 @@ def remember(fields: dict):
 
 def register(registry, controller, pause):
     """Put both screens on the page. Returns (join panel, ship choice panel)."""
-    global _choice, _menu
+    global _choice, _menu, _controller
+    _controller = controller
     from engine.net import browser, mission
     from engine.ui.join_server_panel import JoinServerPanel
     from engine.ui.ship_choice_panel import ShipChoicePanel
 
     def joined(client, script):
-        global _asks
+        global _asks, _before
         _asks = True
+        _remember_mission()
         mission.prepare(client, script)
         controller.swap_mission(mission.MODULE)
         pause.close()
@@ -101,6 +106,46 @@ def register(registry, controller, pause):
     registry.register(_choice)
     _menu = (join, pause)
     return join, _choice
+
+
+def _remember_mission():
+    """Before the first of a run of joins: another server is not "before"."""
+    global _before
+    from engine.net import mission
+    session = getattr(_controller, "session", None)
+    name = getattr(session, "mission_name", None)
+    if name and name != mission.MODULE:
+        _before = name
+
+
+# -- leaving ------------------------------------------------------------------
+
+def _leave_label() -> str:
+    """The original's word on its button (Disconnect)."""
+    import App
+    database = App.g_kLocalizationManager.Load("data/TGL/Multiplayer.tgl")
+    label = "Disconnect"
+    if database.HasString("Exit Multiplayer"):
+        label = str(database.GetString("Exit Multiplayer"))
+    App.g_kLocalizationManager.Unload(database)
+    return label
+
+
+def leave_match():
+    """Out of the match, to where the player was before; the menu stays up,
+    as the original goes back to its multiplayer menu. Changing the mission
+    says goodbye to the server."""
+    _controller.swap_mission(_before or HOME)
+
+
+def add_to_menu(menu):
+    """The Esc menu's part in a match: a way out, and a title that does not
+    say the game stands still."""
+    from engine.net import mission
+    menu.add_item(_leave_label(), "disconnect", leave_match,
+                  shown=mission.running, after="join-server-open")
+    alone = menu.title
+    menu.title = lambda: "Multiplayer" if mission.running() else alone()
 
 
 def host_lost(reason: str):
