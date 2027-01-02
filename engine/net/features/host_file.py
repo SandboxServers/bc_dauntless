@@ -7,7 +7,8 @@ the game has the file or could not write it.
 Our own server sends one file, and some of our servers let in only a game that
 has it. An offer whose bytes are exactly one of those texts (KNOWN) counts as
 held: we send [27] and report its hash when asked, and do nothing else with it.
-What it adds to the original this client does itself (features/warp).
+What it adds to the original this client does itself (features/warp, maps,
+docking, match_flow).
 
 Our server asks first, with a file check of scripts/Multiplayer (round 4), and
 asks again after [27]. For any other text at its path we say we hold nothing,
@@ -59,8 +60,15 @@ KNOWN = frozenset((
     "f22f44397f2acd53448fe31a389b81661e4e210bce9f34359094e21681897f44",
     "fc015edcb3dc0aa0e7a037ccdfb081cf3d1ee566dc75b92ef65a81d80e6f890d",
 ))
+# In a text that has docking at Starbase 12, and with it a host that repairs.
+DOCKING = b"def OpenBC_Button("
 
 _held = None    # the game's hash of the last offer that was in KNOWN
+_docks = False  # ... and whether that file has docking
+
+
+def docks() -> bool:
+    return _held is not None and _docks
 
 
 def _asked(client, m: bytes):
@@ -79,7 +87,7 @@ def _asked(client, m: bytes):
 
 
 def _sent(client, m: bytes):
-    global _held
+    global _held, _docks
     if client.state == "in game":
         return                          # nobody waits for an answer
     r = Reader(m[1:])
@@ -91,6 +99,7 @@ def _sent(client, m: bytes):
         content = r.raw(r.left())
         known = hashlib.sha256(content).hexdigest() in KNOWN
         _held = file_hash(content) if known else None
+        _docks = DOCKING in content
         client.declined_file = not known
         client.session.send(bytes([FILE_ANSWER]))
         return

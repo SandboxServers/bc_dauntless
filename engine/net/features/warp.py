@@ -22,6 +22,7 @@ import math
 import random
 
 from engine.net import messages as msg
+from engine.net.features import docking, host_file
 from engine.net.codec import CodecError, Reader, Writer
 
 START_WARP, ENTER_SET = 0x10, 0x1F
@@ -61,7 +62,6 @@ STATION_REGIONS = {"Starbase12": ("Starbase12",),
                    "Vesuvi": ("Vesuvi5", "Vesuvi6")}
 
 _log = logging.getLogger(__name__)
-_replaced = {}              # (module, name) -> the game's own function
 _leaving = {}               # object id -> when it is gone from view (None: new)
 
 
@@ -139,7 +139,6 @@ def stopped():
     global _ship, _believed, _menus
     _ship, _believed, _menus = None, "", None
     _leaving.clear()
-    _docking_again()
     _fly_at_our_own_pace()
     _shuttles_again()
 
@@ -230,7 +229,7 @@ def _offer_courses(world):
         if index == msg.STATION_SYSTEMS:
             with _without_their_own_ships():
                 _courses(index, listed)
-            _no_docking()
+            docking.offer(host_file.docks())
         else:
             _courses(index, listed)
     for pSet in App.g_kSetManager.GetAllSets():
@@ -269,29 +268,6 @@ def _without_their_own_ships():
         yield
     finally:
         loadspacehelper.CreateShip = made
-
-
-def _no_docking():
-    """Docking would repair us in our game alone: the button stays off at the
-    host's starbase, until the match is left."""
-    import Bridge.BridgeUtils
-    import Systems.Starbase12.Starbase12_S as starbase
-
-    def arrive():
-        button = Bridge.BridgeUtils.GetDockButton()
-        if button:
-            button.SetDisabled()
-
-    for name, ours in (("SetupGraffSet", arrive),
-                       ("ExitSet", lambda *args: None)):
-        _replaced.setdefault((starbase, name), getattr(starbase, name))
-        setattr(starbase, name, ours)
-
-
-def _docking_again():
-    for (module, name), function in _replaced.items():
-        setattr(module, name, function)
-    _replaced.clear()
 
 
 def _system_script(index):

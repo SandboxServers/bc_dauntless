@@ -20,7 +20,7 @@ from engine.appc.windows import TacticalControlWindow
 from engine.core.loop import TICK_DELTA
 from engine.net import features, messages as msg
 from engine.net.client import Client
-from engine.net.features import warp as net_warp
+from engine.net.features import host_file, warp as net_warp
 from engine.net.session import Session
 
 from tests.integration.test_net_warp import (          # noqa: F401
@@ -194,7 +194,9 @@ def test_stations_are_there_after_a_warp(game, tmp_path, monkeypatch):
             "Starbase12").GetClassObjectList(App.CT_SHIP)
             if "Shuttle" in o.GetName()]
 
-        # Dock is off at the starbase, and the game's own again once we leave.
+        # Where the host's file has no docking (its server does not repair at
+        # a dock) Dock is off at the starbase, and the game's own again once we
+        # leave. With docking, test_net_docking flies it.
         import Bridge.BridgeUtils
         import Systems.Starbase12.Starbase12_S as starbase
         pressed = []
@@ -207,12 +209,12 @@ def test_stations_are_there_after_a_warp(game, tmp_path, monkeypatch):
                 pressed.append("on")
 
         monkeypatch.setattr(Bridge.BridgeUtils, "GetDockButton", _Button)
-        starbase.SetupGraffSet()
-        assert pressed == ["off"], pressed
-        ours = starbase.SetupGraffSet
-        features.call("stopped")
-        assert starbase.SetupGraffSet is not ours   # the game's own again
+        if not host_file.docks():
+            starbase.SetupGraffSet()
+            assert pressed == ["off"], pressed
+        features.call("stopped")        # the game's own again
         assert starbase.SetupGraffSet.__module__ == starbase.__name__
+        assert starbase.DockStarbase.__module__ == starbase.__name__
         c.leave()
     finally:
         proc.kill()
