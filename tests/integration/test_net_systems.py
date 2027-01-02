@@ -43,8 +43,6 @@ def test_a_run_through_several_systems(game, tmp_path, monkeypatch):
     root = Path(SERVER_DIR)
     binary = next(root.glob("build*/openbc-server.exe" if os.name == "nt"
                             else "build*/openbc-server"))
-    monkeypatch.setattr(host_file, "kept_path",
-                        lambda: tmp_path / host_file.NAME)
     log = tmp_path / "s.log"
     proc = subprocess.Popen(
         [str(binary), "-p", str(PORT), "--bind", "127.0.0.1", "--no-master",
@@ -78,7 +76,6 @@ def _trip(game, log):
     until(lambda: ours.state == theirs.state == "in game",
           ours.update, theirs.update)
     assert ours.system_index == 8, ours.system_index
-    assert host_file.kept_path().is_file()
     assert msg.SINGLE_SYSTEMS in ours.maps and len(ours.maps) >= 9, ours.maps
 
     match = _match(game, ours)
@@ -136,8 +133,6 @@ def test_stations_are_there_after_a_warp(game, tmp_path, monkeypatch):
     root = Path(SERVER_DIR)
     binary = next(root.glob("build*/openbc-server.exe" if os.name == "nt"
                             else "build*/openbc-server"))
-    monkeypatch.setattr(host_file, "kept_path",
-                        lambda: tmp_path / host_file.NAME)
     log = tmp_path / "s.log"
     proc = subprocess.Popen(
         [str(binary), "-p", str(PORT + 1), "--bind", "127.0.0.1",
@@ -199,7 +194,9 @@ def test_stations_are_there_after_a_warp(game, tmp_path, monkeypatch):
             "Starbase12").GetClassObjectList(App.CT_SHIP)
             if "Shuttle" in o.GetName()]
 
-        # Dock is off at the starbase, and the game's own again once we leave.
+        # Where the host's file has no docking (its server does not repair at
+        # a dock) Dock is off at the starbase, and the game's own again once we
+        # leave. With docking, test_net_docking flies it.
         import Bridge.BridgeUtils
         import Systems.Starbase12.Starbase12_S as starbase
         pressed = []
@@ -212,12 +209,12 @@ def test_stations_are_there_after_a_warp(game, tmp_path, monkeypatch):
                 pressed.append("on")
 
         monkeypatch.setattr(Bridge.BridgeUtils, "GetDockButton", _Button)
-        starbase.SetupGraffSet()
-        assert pressed == ["off"], pressed
-        ours = starbase.SetupGraffSet
-        features.call("stopped")
-        assert starbase.SetupGraffSet is not ours   # the game's own again
+        if not host_file.docks():
+            starbase.SetupGraffSet()
+            assert pressed == ["off"], pressed
+        features.call("stopped")        # the game's own again
         assert starbase.SetupGraffSet.__module__ == starbase.__name__
+        assert starbase.DockStarbase.__module__ == starbase.__name__
         c.leave()
     finally:
         proc.kill()

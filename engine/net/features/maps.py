@@ -1,4 +1,4 @@
-"""A multiplayer map's regions, laid out as everyone else has them.
+"""A match's regions, laid out as everyone else has them.
 
 A region is made by running its script, on every machine for itself, and the
 others and the host have exactly what the script places. So while a match
@@ -53,14 +53,34 @@ class Generator:
 _game_wrapper = None
 
 
-# The regions of the multiplayer maps. A match may also have single-player
-# systems; those are left as the engine makes them.
-MAPS = ("Multi", "Albirea", "Poseidon")
-
-
 def making(name):
-    """What to make the region of this name inside."""
-    return as_the_original() if name.startswith(MAPS) else contextlib.nullcontext()
+    """What to make the region of this name inside: the multiplayer maps, and
+    the single-player systems and Starbase 12 that a host may have too."""
+    return as_the_original()
+
+
+_warps_own = None       # the warp's change of set, as the engine has it
+
+
+def started(world, mission):
+    """A warp makes the region it goes to without asking us."""
+    global _warps_own
+    from engine.appc import warp
+    if _warps_own is None:
+        _warps_own = own = warp.ChangeRenderedSetAction._swap
+
+        def swap(action):
+            with as_the_original():
+                own(action)
+        warp.ChangeRenderedSetAction._swap = swap
+
+
+def stopped():
+    global _warps_own
+    if _warps_own is not None:
+        from engine.appc import warp
+        warp.ChangeRenderedSetAction._swap = _warps_own
+        _warps_own = None
 
 
 def _size_in_the_way(body):
