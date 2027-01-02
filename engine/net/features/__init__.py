@@ -11,6 +11,7 @@ A module here may define any of these; all are optional:
                                                and while our ship is lost
     started(world, mission)                    the match has been set up
     stopped()                                  the match has been left
+    host_lost(reason)                          the host went away, after stopped
 """
 
 import importlib

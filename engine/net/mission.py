@@ -112,8 +112,21 @@ def new_ship(pSet, script):
 
 def tick():
     """Once per game tick; nothing when no match is on."""
-    if _world is not None:
-        _world.tick(time.monotonic())
+    if _world is None:
+        return
+    _world.tick(time.monotonic())
+    if _world is not None and _world.client.state == "closed":
+        _host_lost()
+
+
+def _host_lost():
+    """The host is gone: the original leaves the round at once. The others'
+    ships go with it, and the player is told why."""
+    world, reason = _world, _world.client.reason
+    for object_id in list(world.ships):
+        world._remove(object_id)
+    shutdown()
+    features.call("host_lost", reason)
 
 
 def shutdown():
