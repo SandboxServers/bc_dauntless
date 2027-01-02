@@ -11,6 +11,7 @@ import math
 
 import App
 
+from engine.appc.weapon_subsystems import _emitter_world_direction
 from engine.net import messages as msg, ship_state
 
 _HELD = ("GetPhaserSystem", "GetTractorBeamSystem")
@@ -200,19 +201,29 @@ class Weapons:
         system, emitter = found
         target = self.world.player_ship.GetTarget()
         target_id = self._wire_id_of(target)
-        rotation = self.world.player_ship.GetWorldRotation()
-        direction = _unit(rotation.GetCol(1))
-        if target is not None:
-            at, here = target.GetWorldLocation(), emitter.GetWorldLocation() \
-                if hasattr(emitter, "GetWorldLocation") \
-                else self.world.player_ship.GetWorldLocation()
-            direction = _unit(App.TGPoint3(at.x - here.x, at.y - here.y,
-                                           at.z - here.z))
+        direction = (self._facing(emitter) if system == "GetTorpedoSystem"
+                     else self._bearing(emitter, target))
         weapon_id = self.world.own_id + self._parts[emitter.GetName()]
         build = msg.torpedo if system == "GetTorpedoSystem" else msg.pulse
         aim = (self._aim(target),) if build is msg.torpedo else ()
         self.world.client.session.send(
             build(weapon_id, self.world.client.player, direction, target_id, *aim))
+
+    def _facing(self, tube):
+        """The way a tube points: the original tells a torpedo's launch by
+        that, not by where the target is."""
+        return _unit(_emitter_world_direction(tube, self.world.player_ship))
+
+    def _bearing(self, emitter, target):
+        """A bolt's way: at the target, or straight ahead without one."""
+        ship = self.world.player_ship
+        if target is None:
+            return _unit(ship.GetWorldRotation().GetCol(1))
+        at, here = target.GetWorldLocation(), emitter.GetWorldLocation() \
+            if hasattr(emitter, "GetWorldLocation") \
+            else ship.GetWorldLocation()
+        return _unit(App.TGPoint3(at.x - here.x, at.y - here.y,
+                                  at.z - here.z))
 
     def _own_shooter(self, weapon):
         if weapon is None:
