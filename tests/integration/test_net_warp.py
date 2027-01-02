@@ -182,12 +182,13 @@ def test_another_ship_leaves_and_comes_back_to_our_region(game):
     told.said = [net_warp.start_warp(OTHER, "Systems.Albirea.Albirea1",
                                      (1.0, 2.0, 3.0), 5.0)]
     match.tick(1.1)
+    match.tick(1.1 + net_warp.DEPART_S)     # seen to fly off, then gone
     assert _set_of(ship) == net_warp.ELSEWHERE
     assert ours.GetContainingSet().GetObject("Kirk") is None
 
     told.said = [b"\x1f" + OTHER.to_bytes(4, "little")
                  + (9).to_bytes(4, "little") + b"Albirea1\0"]
-    match.tick(1.2)
+    match.tick(5.0)
     assert _set_of(ship) == "Albirea1"
     _run(match, 4.0)
     at = ship.GetWorldLocation()

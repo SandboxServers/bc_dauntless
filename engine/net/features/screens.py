@@ -1,5 +1,5 @@
-"""The multiplayer screens: joining a server from the menu, and choosing the
-ship for the next life. The screens themselves are panels in engine/ui; this
+"""The multiplayer screens: joining a server from the menu, choosing side and
+ship on entering a team match, and choosing them again for the next life. The screens themselves are panels in engine/ui; this
 module ties them to the match.
 
 Without a page to draw them on (tests, headless) no panel is registered and a
@@ -15,6 +15,12 @@ _LABELS = {"BirdOfPrey": "Bird of Prey", "Vorcha": "Vor'cha",
 
 _choice = None          # the ship choice panel, once the page has one
 _menu = None            # (join panel, pause menu), once there is a page
+_asks = False           # the match was joined from the screen: ask for a side
+
+# The team modes' sides, in the host's order (team 0, team 1).
+_SIDES = {"Mission2": ("Team 1", "Team 2"),
+          "Mission3": ("Federation", "Non-Federation"),
+          "Mission5": ("Attackers", "Defenders")}
 
 
 def flyable() -> list:
@@ -23,6 +29,18 @@ def flyable() -> list:
     scripts = [species_to_ship.GetScriptFromSpecies(i)
                for i in range(1, species_to_ship.MAX_FLYABLE_SHIPS)]
     return [(s, _LABELS.get(s, s)) for s in scripts]
+
+
+def side_ships(rules: str, side: int) -> list:
+    """The ships one side is offered. Only Federation against the rest
+    (Mission3) keeps a side to its own, as the game's menu does."""
+    ships = flyable()
+    if rules != "Mission3":
+        return ships
+    import Multiplayer.SpeciesToShip as species_to_ship
+    return [ship for species, ship in enumerate(ships, 1)
+            if (species_to_ship.GetSideFromSpecies(species) == "Federation")
+            == (side == 0)]
 
 
 def _remembered_file():
@@ -69,6 +87,8 @@ def register(registry, controller, pause):
     from engine.ui.ship_choice_panel import ShipChoicePanel
 
     def joined(client, script):
+        global _asks
+        _asks = True
         mission.prepare(client, script)
         controller.swap_mission(mission.MODULE)
         pause.close()
@@ -105,7 +125,21 @@ def _lost(world, event):
     """("exploding", object id, seconds): ours, the first time we hear it."""
     if (_choice is not None and event[1] == world.own_id
             and world._back_at is None):
-        _choice.open(_script_of(world.species))
+        _open_choice(world)
+
+
+def _open_choice(world, entering=False) -> bool:
+    """Ask which ship, and in a team match which side. True where a side is
+    part of the question."""
+    match = getattr(getattr(world, "client", None), "match", None)
+    sides = _SIDES.get(match.mission) if match and match.team_mode else None
+    lost = _script_of(world.species)
+    if sides is None:
+        _choice.open(lost, entering=entering)
+        return False
+    _choice.open(lost, sides=sides, side=match.team or 0, entering=entering,
+                 lists=[side_ships(match.mission, n) for n in range(2)])
+    return True
 
 
 EVENTS = {"exploding": _lost}
@@ -125,18 +159,52 @@ def _may_return(world) -> bool:
         return True
     if _choice.is_open():
         return False
-    script = _choice.take()
+    _take_choice(world)
+    return True
+
+
+def _take_choice(world) -> str:
+    """Tell the host the side chosen, and keep the ship chosen for the ship to
+    come. Returns its script name, "" where none was."""
+    from engine.net import mission
+    from engine.net.features import match_flow
+    side, script = _choice.take_side(), _choice.take()
+    if side is not None:
+        match_flow.choose_team(world.client, side)      # ahead of the ship
     if script:
-        from engine.net import mission
         world.species = mission.species_of(script)
         world.new_ship = lambda: _next_ship(world.set, script)
+    return script
+
+
+def _may_enter(world) -> bool:
+    """On entering a team match: no ship of ours until side and ship are
+    chosen, nor between rounds."""
+    if _choice.is_open() or world.client.match.over is not None:
+        return False
+    from engine.net import weapons
+    world.may_enter = None
+    flying = world.species
+    if _take_choice(world) and world.species != flying:
+        world.player_ship = world.new_ship()
+        world.player_ship.SetHurtable(0)
+    world.weapons = weapons.active = weapons.Weapons(world)
     return True
 
 
 def started(world, pMission):
+    global _asks
+    asks, _asks = _asks, False
     if _choice is not None:
         _choice.close()
     world.may_return = lambda: _may_return(world)
+    match = getattr(getattr(world, "client", None), "match", None)
+    # A side named in the environment is a choice already made.
+    if asks and _choice is not None and match is not None and match.team_mode:
+        from engine.net.features import match_flow
+        if match_flow.wanted_team() is None:
+            _open_choice(world, entering=True)
+            world.may_enter = lambda: _may_enter(world)
 
 
 def stopped():

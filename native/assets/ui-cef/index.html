@@ -244,9 +244,10 @@
          and toast live INSIDE the section. Reuses the cp-* modal chrome. -->
     <section id="next-ship" class="cp-modal-layer">
       <div class="cp-modal">
-        <div class="cp-header">Your ship was lost</div>
+        <div class="cp-header" id="ns-title">Your ship was lost</div>
         <div class="net-body">
-          <div class="net-note">Choose a ship for your next life. Esc takes the same one again.</div>
+          <div class="net-note" id="ns-note">Choose a ship for your next life. Esc takes the same one again.</div>
+          <div id="ns-sides" class="net-ships"></div>
           <div id="ns-ships" class="net-ships"></div>
         </div>
       </div>

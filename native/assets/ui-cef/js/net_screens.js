@@ -91,6 +91,25 @@ function setNextShip(payload) {
     var root = document.getElementById('next-ship');
     if (!root) { return; }
     if (!payload) { root.style.display = 'none'; return; }
+    // A team match asks for the side too; the ships offered are that side's.
+    var sides = document.getElementById('ns-sides');
+    sides.textContent = '';
+    sides.style.display = payload.sides.length ? 'flex' : 'none';
+    payload.sides.forEach(function (label, n) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'net-ship' + (n === payload.side ? ' net-ship--on' : '');
+        button.textContent = label;
+        button.onclick = function () {
+            dauntlessEvent('next-ship/side:' + n);
+        };
+        sides.appendChild(button);
+    });
+    document.getElementById('ns-title').textContent =
+        payload.entering ? 'Choose your side and ship' : 'Your ship was lost';
+    document.getElementById('ns-note').textContent =
+        payload.entering ? 'Click a ship to enter the match.'
+            : 'Choose a ship for your next life. Esc takes the same one again.';
     netShipButtons(document.getElementById('ns-ships'), 'next-ship',
                    payload.ships, payload.lost);
     root.style.display = 'flex';
