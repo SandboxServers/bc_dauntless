@@ -26,7 +26,7 @@ def _joined(name):
 
 def _names_said(session):
     return [m[10:].decode("utf-16-le").rstrip("\0")
-            for m, _, _ in session._pending.values() if m[0] == T_IDENTITY]
+            for m, *_ in session._pending.values() if m[0] == T_IDENTITY]
 
 
 def test_a_renamed_player_says_the_new_name():
