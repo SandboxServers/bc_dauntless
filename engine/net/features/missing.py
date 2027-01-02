@@ -14,7 +14,6 @@ from engine.net import messages as msg
 from engine.net.codec import Reader, Writer
 
 VERIFY, REQUEST = 0x1D, 0x1E
-SEAT_IDS = 0x40000          # the ids of one seat's ships
 
 
 def _verify(client, m: bytes):
@@ -23,7 +22,7 @@ def _verify(client, m: bytes):
     if client.state != "in game" or settings is None:
         return              # whoever joins is sent every ship anyway
     ours = msg.first_ship_id(settings.seat)
-    if ours <= object_id < ours + SEAT_IDS:
+    if ours <= object_id < ours + msg.SEAT_IDS:
         return
     if object_id in client.ships or object_id in client.wrecks:
         return
