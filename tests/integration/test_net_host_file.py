@@ -1,12 +1,14 @@
 # Written from OpenBC (GPL-3.0-or-later): its protocol docs and recorded games
-"""A host that sends script files: we keep none of it. Our server's optional
-file is turned down and we play; a host that cannot do without its file, and
-any other host, is left with the reason said plainly.
+"""A host that sends script files: we keep none of it. Our server's own file,
+known by its SHA-256, counts as held. Any other text at its path is turned
+down: we play where the host can do without, and else leave, as we leave any
+other host, with the reason said plainly.
 
 The server tests need DAUNTLESS_TEST_SERVER_DIR (an openbc-server checkout);
 DAUNTLESS_TEST_SERVER_BIN names another binary than its build's.
 """
 
+import hashlib
 import os
 import subprocess
 import time
@@ -16,6 +18,8 @@ import pytest
 
 from engine import paths
 from engine.net import name_hash
+from engine.net.file_check import file_hash
+from engine.net.features import host_file
 from engine.net.client import Client
 from engine.net.codec import Writer
 from engine.net.session import Session
@@ -46,9 +50,14 @@ class _Session:
         self.left, self.state, self.reason = True, "closed", reason
 
 
-def _offer(path):
+def _offer(path, content=CONTENT):
     return (Writer().u8(0x25).u16(len(path)).bytes() + path.encode("latin-1")
-            + CONTENT)
+            + content)
+
+
+OURS = "scripts/Multiplayer/OpenBCTorpedoFix.py"
+ALTERED = CONTENT + b"import os\n"
+NONE_HELD = bytes([0x21, 4, 7, 0, 0, 0, 0, 0, 0])
 
 
 def _asks():
@@ -60,8 +69,10 @@ def _asks():
 def _joining(monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "cache_dir", lambda: tmp_path)
     monkeypatch.setattr(name_hash, "load", lambda *a: None)
-    monkeypatch.setattr("engine.net.features.host_file.string_hash",
-                        lambda *a: 7)
+    monkeypatch.setattr(host_file, "string_hash", lambda *a: 7)
+    monkeypatch.setattr(host_file, "_held", None)
+    monkeypatch.setattr(host_file, "KNOWN",
+                        {hashlib.sha256(CONTENT).hexdigest()})
     client = Client(_Session(), tmp_path)
     client.state = "joining"
     return client
@@ -72,19 +83,27 @@ def _hand(client, *messages):
     client.update()
 
 
-def test_our_servers_file_is_turned_down(monkeypatch, tmp_path):
+def test_our_own_file_counts_as_held(monkeypatch, tmp_path):
     client = _joining(monkeypatch, tmp_path)
-    _hand(client, _asks(),
-          _offer("scripts/Multiplayer/OpenBCTorpedoFix.py"), _asks())
-    none_held = bytes([0x21, 4, 7, 0, 0, 0, 0, 0, 0])
-    assert client.session.sent == [none_held, b"\x27", none_held]
+    _hand(client, _asks(), _offer(OURS), _asks())
+    held = (Writer().u8(0x21).u8(4).u32(7).u16(1).u32(7)
+            .u32(file_hash(CONTENT)).u8(0).bytes())
+    assert client.session.sent == [NONE_HELD, b"\x27", held]
+    assert not client.declined_file
+    assert not list(tmp_path.rglob("*"))
+
+
+def test_an_altered_file_is_turned_down(monkeypatch, tmp_path):
+    client = _joining(monkeypatch, tmp_path)
+    _hand(client, _asks(), _offer(OURS, ALTERED), _asks())
+    assert client.session.sent == [NONE_HELD, b"\x27", NONE_HELD]
     assert client.state == "joining"
     assert not list(tmp_path.rglob("*"))
 
 
 def test_disconnected_for_declining_says_why(monkeypatch, tmp_path):
     client = _joining(monkeypatch, tmp_path)
-    _hand(client, _offer("scripts/Multiplayer/OpenBCTorpedoFix.py"))
+    _hand(client, _offer(OURS, ALTERED))
     client.session.leave("refused: disconnected")   # the host's boot
     client.update()
     assert words(client.reason) == SENTENCE
@@ -123,33 +142,66 @@ def _join(tmp_path):
     return client
 
 
-@pytest.mark.skipif(not SERVER_DIR, reason="DAUNTLESS_TEST_SERVER_DIR not set")
-def test_a_host_that_offers_its_file_lets_us_play(tmp_path, monkeypatch):
+def _alter_what_comes(monkeypatch):
+    """One byte more on every offered file, as if the server's had changed."""
+    real = host_file.MESSAGES[host_file.FILE]
+    monkeypatch.setitem(host_file.MESSAGES, host_file.FILE,
+                        lambda client, m: real(client, m + b"\n"))
+
+
+def _played(tmp_path, monkeypatch, *switches):
+    """Join a server started with these; the client and the server's log."""
     monkeypatch.setattr(paths, "cache_dir", lambda: tmp_path / "cache")
-    proc = _host(tmp_path, "--torpedo-fix")
+    monkeypatch.setattr(host_file, "_held", None)
+    proc = _host(tmp_path, *switches)
     try:
         client = _join(tmp_path)
-        assert client.state == "in game", client.reason
+        state = client.state
         client.leave()
     finally:
         proc.kill()
         proc.wait()
-    log = (tmp_path / "s.log").read_text(errors="replace")
-    assert "could not keep OpenBCTorpedoFix" in log, log[-2000:]
     assert not list((tmp_path / "cache").rglob("*.py"))
+    return state, client, (tmp_path / "s.log").read_text(errors="replace")
 
 
-@pytest.mark.skipif(not SERVER_DIR or not os.environ.get(
-    "DAUNTLESS_TEST_SERVER_SYSTEMS"),
+needs_server = pytest.mark.skipif(
+    not SERVER_DIR, reason="DAUNTLESS_TEST_SERVER_DIR not set")
+needs_systems = pytest.mark.skipif(
+    not SERVER_DIR or not os.environ.get("DAUNTLESS_TEST_SERVER_SYSTEMS"),
     reason="needs a server with --all-systems: DAUNTLESS_TEST_SERVER_SYSTEMS=1")
-def test_a_host_that_needs_its_file_is_left(tmp_path, monkeypatch):
-    monkeypatch.setattr(paths, "cache_dir", lambda: tmp_path / "cache")
-    proc = _host(tmp_path, "--all-systems", "--torpedo-fix")
-    try:
-        client = _join(tmp_path)
-        assert client.state == "closed"
-        assert words(client.reason) == SENTENCE, client.reason
-    finally:
-        proc.kill()
-        proc.wait()
-    assert not list((tmp_path / "cache").rglob("*.py"))
+SYSTEMS = [("--all-systems", "--torpedo-fix"),
+           ("--all-systems", "--stations", "--torpedo-fix")]
+
+
+@needs_server
+def test_our_servers_offered_file_counts_as_held(tmp_path, monkeypatch):
+    state, client, log = _played(tmp_path, monkeypatch, "--torpedo-fix")
+    assert state == "in game", client.reason
+    assert "kept OpenBCTorpedoFix" in log, log[-2000:]
+
+
+@needs_server
+def test_an_altered_offer_still_lets_us_play(tmp_path, monkeypatch):
+    _alter_what_comes(monkeypatch)
+    state, client, log = _played(tmp_path, monkeypatch, "--torpedo-fix")
+    assert state == "in game", client.reason
+    assert "could not keep OpenBCTorpedoFix" in log, log[-2000:]
+
+
+@needs_systems
+@pytest.mark.parametrize("switches", SYSTEMS)
+def test_a_server_that_needs_its_file_lets_us_in(tmp_path, monkeypatch,
+                                                 switches):
+    state, client, log = _played(tmp_path, monkeypatch, *switches)
+    assert state == "in game", client.reason
+    assert "kept OpenBCTorpedoFix" in log, log[-2000:]
+
+
+@needs_systems
+def test_a_server_that_needs_a_changed_file_is_left(tmp_path, monkeypatch):
+    _alter_what_comes(monkeypatch)
+    state, client, log = _played(tmp_path, monkeypatch, *SYSTEMS[0])
+    assert state == "closed"
+    assert words(client.reason) == SENTENCE, client.reason
+    assert "has not got OpenBCTorpedoFix" in log, log[-2000:]
