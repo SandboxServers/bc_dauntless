@@ -19,6 +19,7 @@ class Client:
         self.game_root = game_root
         self.state = "connecting"   # connecting, joining, in game, closed
         self.reason = ""
+        self.declined_file = False  # the host's script file, not yet let in
         self.settings = None
         self.system_index = 0       # the match's star system, 1-9
         self.players = getattr(session, "names", {})  # player number -> name
@@ -45,6 +46,9 @@ class Client:
 
     def _closed(self):
         self.state = "closed"
+        # Disconnected for turning the host's file down: it cannot do without.
+        if self.declined_file and self.session.reason == "refused: disconnected":
+            self.reason = features.host_file.REFUSAL
         self.reason = self.reason or self.session.reason
 
     def update(self) -> list:
@@ -78,6 +82,7 @@ class Client:
             self.session.leave(self.reason)
             self._closed()
         elif opcode == msg.SETTINGS:
+            self.declined_file = False      # let in without it
             self.settings = msg.parse_settings(m)
             if self.settings.new_name:
                 self.session.rename(self.settings.new_name)

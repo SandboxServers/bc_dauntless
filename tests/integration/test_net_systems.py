@@ -1,5 +1,7 @@
-"""A host with every map and the single-player systems: we take its file and
-warp through several systems in one session, and another player sees it.
+"""A host with every map and the single-player systems: we warp through several
+systems in one session, and another player sees it. Such a host turns away a
+game without its script file, which ours does not take, so the test stands in
+as one that holds it (see test_net_host_file.py for what a player meets).
 
 Needs DAUNTLESS_TEST_SERVER_DIR with a server that has --all-systems; it runs
 on 127.0.0.1 and tells no master.
@@ -20,7 +22,10 @@ from engine.appc.windows import TacticalControlWindow
 from engine.core.loop import TICK_DELTA
 from engine.net import features, messages as msg
 from engine.net.client import Client
+from engine.net.codec import Reader, Writer
 from engine.net.features import host_file, warp as net_warp
+from engine.net.file_check import file_hash, parse_request
+from engine.net.name_hash import string_hash
 from engine.net.session import Session
 
 from tests.integration.test_net_warp import (          # noqa: F401
@@ -38,13 +43,39 @@ TRIP = ("Systems.Itari.Itari3", "Systems.XiEntrades.XiEntrades5",
         "Systems.DryDock.DryDock", "Systems.Albirea.Albirea2")
 
 
+def _hold_the_file(monkeypatch):
+    """Answer as a game that has the host's file: its hash, from the offer."""
+    held = {}
+
+    def sent(client, m):
+        r = Reader(m[1:])
+        r.raw(r.u16())
+        held[client] = file_hash(r.raw(r.left()))
+        client.session.send(bytes([host_file.FILE_DECLINED]))
+
+    def asked(client, m):
+        round_, folder, pattern, _ = parse_request(m)
+        if round_ != host_file.ROUND or pattern:
+            return False
+        w = Writer().u8(0x21).u8(round_)
+        w.u32(string_hash(folder, client.tables))
+        if client in held:
+            w.u16(1).u32(string_hash("OpenBCTorpedoFix.py", client.tables))
+            w.u32(held[client])
+        else:
+            w.u16(0)
+        client.session.send(w.u8(0).bytes())
+
+    monkeypatch.setitem(host_file.MESSAGES, host_file.FILE, sent)
+    monkeypatch.setitem(host_file.MESSAGES, host_file.CHECK, asked)
+
+
 @pytest.mark.skipif(not SERVER_DIR, reason="DAUNTLESS_TEST_SERVER_DIR not set")
 def test_a_run_through_several_systems(game, tmp_path, monkeypatch):
     root = Path(SERVER_DIR)
     binary = next(root.glob("build*/openbc-server.exe" if os.name == "nt"
                             else "build*/openbc-server"))
-    monkeypatch.setattr(host_file, "kept_path",
-                        lambda: tmp_path / host_file.NAME)
+    _hold_the_file(monkeypatch)
     log = tmp_path / "s.log"
     proc = subprocess.Popen(
         [str(binary), "-p", str(PORT), "--bind", "127.0.0.1", "--no-master",
@@ -78,7 +109,6 @@ def _trip(game, log):
     until(lambda: ours.state == theirs.state == "in game",
           ours.update, theirs.update)
     assert ours.system_index == 8, ours.system_index
-    assert host_file.kept_path().is_file()
     assert msg.SINGLE_SYSTEMS in ours.maps and len(ours.maps) >= 9, ours.maps
 
     match = _match(game, ours)
@@ -136,8 +166,7 @@ def test_stations_are_there_after_a_warp(game, tmp_path, monkeypatch):
     root = Path(SERVER_DIR)
     binary = next(root.glob("build*/openbc-server.exe" if os.name == "nt"
                             else "build*/openbc-server"))
-    monkeypatch.setattr(host_file, "kept_path",
-                        lambda: tmp_path / host_file.NAME)
+    _hold_the_file(monkeypatch)
     log = tmp_path / "s.log"
     proc = subprocess.Popen(
         [str(binary), "-p", str(PORT + 1), "--bind", "127.0.0.1",

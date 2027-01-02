@@ -17,7 +17,7 @@ player. It does not host.
 | `name_hash.py` | the check's name hash, with tables read from the player's own `stbc.exe` |
 | `weapons.py` | shots: ours told, the others' fired on their ships |
 | `health.py` | the host's word on systems, shields and batteries, put on the ships |
-| `features/host_file.py` | the file a host sends its players: kept outside the game folder, never run |
+| `features/host_file.py` | script files a host sends: none is kept or run; declined, or the match is left |
 | `features/collisions.py` | our ship's collisions, told to the host |
 | `browser.py` | the LAN and Internet server lists: GameSpy queries and the master's list |
 | `messages.py` | the game messages read and written so far |
