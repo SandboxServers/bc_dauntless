@@ -5,6 +5,7 @@ The host decides damage, health and score. Nothing here applies a hit: ships
 of a match are not hurtable locally. Call tick() once per game tick.
 """
 
+import logging
 import math
 import sys
 
@@ -18,6 +19,9 @@ SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
 BACK_AFTER_S = 0.1          # past the end of the burning, as recorded games have it
 NUMBER_STEP = 0x80          # a next ship's id, past the parts of the last
+STARBASE = 30               # the Fed Starbase's class in a create message
+
+_log = logging.getLogger(__name__)
 
 
 def _xyz(v):
@@ -53,6 +57,17 @@ def load_region(name: str):
             sys.modules[module].Initialize()
         pSet = App.g_kSetManager.GetSet(name)
     return pSet
+
+
+def _no_shields(pShip):
+    """The engine gives the Fed Starbase shields, which the game's hardpoint
+    file does not. The host goes by that file and tells them as empty, which
+    only those near it hear: in a match it has none for anybody."""
+    shields = pShip.GetShields()
+    if shields is not None:
+        for face in range(6):
+            shields.SetMaxShields(face, 0.0)
+            shields.SetCurShields(face, 0.0)
 
 
 class World:
@@ -98,20 +113,44 @@ class World:
         pShip = species_to_ship.CreateShip(told.species)
         if pShip is None:
             return                  # a class this install does not have
+        pSet = self._set_of(told)
         name, again = told.name, 1
-        while not App.IsNull(self.set.GetObject(name)):
+        while not App.IsNull(pSet.GetObject(name)):
             again += 1              # a wreck or a namesake still has it
             name = "%s %d" % (told.name, again)
-        self.set.AddObjectToSet(pShip, name)
+        pSet.AddObjectToSet(pShip, name)
         pShip.SetHurtable(0)
         # Made on medium, as the original makes it: its player says nothing
         # of the level until it is changed. The engine's start on high.
         phasers = pShip.GetPhaserSystem()
         if phasers is not None:
             phasers.SetPowerLevel(App.PhaserSystem.PP_MEDIUM)
+        if told.species == STARBASE:
+            _no_shields(pShip)
         self.ships[told.object_id] = pShip
         switches.made(self, told.object_id, pShip, told.systems)
+        self._damaged(pShip, told.systems)
         self._place(pShip, told)
+
+    def _set_of(self, told):
+        """The set of the region a ship is said to be in ("": between places).
+        Put in ours first, one warping out as we join would be seen there."""
+        if told.system == self.set.GetName():
+            return self.set
+        from engine.net.features import warp
+        try:
+            return warp._region(told.system)
+        except Exception:
+            _log.exception("no region %r", told.system)
+            return self.set
+
+    def _damaged(self, pShip, block):
+        """The damage a ship already has when we first hear of it."""
+        try:
+            shape = ship_state.shape(pShip)
+            health.apply(pShip, shape, ship_state.read_health(shape, block))
+        except CodecError:
+            pass                    # another install's ship: as it was made
 
     def _place(self, pShip, told: msg.ShipCreate):
         forward, up = msg.axes(told.rotation)

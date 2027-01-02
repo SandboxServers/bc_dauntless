@@ -42,7 +42,7 @@ class _Fight:
         self.ours, self.now, self.loop = ours, 1.0, GameLoop()
         self.told.events = [("ship", msg.ShipCreate(
             THEIRS, species, (at[0], at[1] + theirs, at[2]),
-            (1.0, 0.0, 0.0, 0.0), 0.0, "Beta", "Multi1"))]
+            (1.0, 0.0, 0.0, 0.0), 0.0, "Beta", map_name))]
         self.match.tick(self.now)
         self.other = self.match.ships[THEIRS]
         self.sensors = ours.GetSensorSubsystem()

@@ -63,6 +63,7 @@ class Match:
         self.scores = {}            # player number -> Score
         self.totals = [(0, 0), (0, 0)]      # (kills, score) of each team
         self.over = None            # the reason the round ended, while it has
+        self.at_end = set()         # the players there when it did
         self.rounds = 0             # restarts seen
         self._notices = []          # (until, text)
         self._game_start = (0.0, 0.0)       # (game time, our clock then)
@@ -107,24 +108,29 @@ def name_of(client, player: int) -> str:
     return "Player %d" % player
 
 
-def rows(client) -> list:
-    """The score table, best first: a dict per player. Those who have left are
-    listed only while they have something on the board."""
-    match = state(client)
+def _present(client) -> set:
     gone = getattr(client.session, "gone", set())
     present = set(getattr(client, "players", {})) - gone
     present.update(s.player for s in client.ships.values() if s.player)
     if client.player:
         present.add(client.player)
+    return present
+
+
+def rows(client) -> list:
+    """The score table, best first: a dict per player. As the original's
+    script, only the players who are there (a score is kept for one who comes
+    back). It draws its list no more once the round is over, so whoever was
+    there at the end stays on the results."""
+    match = state(client)
+    present = _present(client)
+    listed = present | match.at_end if match.over is not None else present
     out = []
-    for player in present | set(match.scores):
+    for player in listed:
         if player < 2:              # 0: nobody; 1: the server
             continue
         score = match.scores.get(player, Score())
         left = player not in present
-        if left and (player not in getattr(client, "players", {})
-                     or not (score.kills or score.deaths or score.score)):
-            continue
         out.append({"player": player, "name": name_of(client, player),
                     "team": match.teams.get(player), "kills": score.kills,
                     "deaths": score.deaths, "score": score.score,
@@ -265,6 +271,7 @@ def _end(client, m: bytes):
     reason = r.i32()
     match = state(client)
     if match.over is None:              # the host may say it again
+        match.at_end = _present(client)
         client.events.append(("match over", reason))
     match.over = reason
 
