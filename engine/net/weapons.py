@@ -75,6 +75,7 @@ class Weapons:
         self._aimed_part = {}       # and the part of it we were aiming at then
         self._parts = part_numbers(world.player_ship)
         self._targeted = (None, 0)  # our target: engine id, host's id
+        self._seen = {}             # engine id -> (host's id, ship), wrecks too
         # A new ship's phasers are on medium in the original, and the host
         # takes that until it is told of a change. The engine's are on high.
         phasers = world.player_ship.GetPhaserSystem()
@@ -134,16 +135,26 @@ class Weapons:
             return (0.0, 0.0, 0.0)
         return (offset.x / radius, offset.y / radius, offset.z / radius)
 
-    def _tell_target(self, target_now):
-        """Each change of target, as the original tells it. A target that is
-        gone from the match took itself away: nothing is said of that."""
+    def _burning(self, host_id):
+        """A lost ship the host still counts and we still see."""
+        return host_id in getattr(self.world.client, "wrecks", {}) and any(
+            known == host_id and ship.GetContainingSet() is not None
+            for known, ship in self._seen.values())
+
+    def _tell_target(self):
+        """Each change of target, as the original tells it: by the one before,
+        a burning wreck too. A target that is gone from the match took itself
+        away: nothing is said of that."""
+        for host_id, ship in self.world.ships.items():
+            self._seen[ship.GetObjID()] = (host_id, ship)
         target = self.world.player_ship.GetTarget()
         objid = None if target is None else target.GetObjID()
         before, before_id = self._targeted
         if objid == before:
             return
-        self._targeted = (objid, target_now)
-        if before_id and before_id not in self.world.ships:
+        self._targeted = (objid, self._seen.get(objid, (0, None))[0])
+        if (before_id and before_id not in self.world.ships
+                and not self._burning(before_id)):
             if objid is None:
                 return
             before_id = 0
@@ -156,7 +167,7 @@ class Weapons:
         self._tell_settings()
         session = self.world.client.session
         target_now = self._wire_id_of(self.world.player_ship.GetTarget())
-        self._tell_target(target_now)
+        self._tell_target()
         self._stop_on_new_target(target_now)
         firing = {}
         for system, _ in _each(self.world.player_ship, _HELD):

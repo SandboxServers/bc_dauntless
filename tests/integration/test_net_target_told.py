@@ -75,3 +75,32 @@ def test_a_target_gone_from_the_match_is_not_told_of(match):
     assert _told(match, ears) == []
     ship.SetTarget("Gamma")
     assert _told(match, ears) == [_message(0)]
+
+
+def _burn(match, host_id):
+    """As a loss is heard: out of the ships, still counted while it burns."""
+    match.client.wrecks = {host_id: None}
+    return match.ships.pop(host_id)
+
+
+def test_a_burning_wreck_is_still_named_as_the_target_before(match):
+    ship, ears = match.player_ship, weapons.Weapons(match)
+    ship.SetTarget("Beta")
+    _told(match, ears)
+    _burn(match, OTHER)
+    ship.SetTarget("Gamma")
+    assert _told(match, ears) == [_message(OTHER)]
+    ship.SetTarget("Beta")              # and taken up again while it burns
+    assert _told(match, ears) == [_message(OTHER + 0x40000)]
+    ship.SetTarget(None)
+    assert _told(match, ears) == [_message(OTHER)]
+
+
+def test_a_wreck_taken_away_is_not_told_of(match):
+    ship, ears = match.player_ship, weapons.Weapons(match)
+    ship.SetTarget("Beta")
+    _told(match, ears)
+    wreck = _burn(match, OTHER)
+    match.set.DeleteObjectFromSet(wreck.GetName())
+    ship.SetTarget(None)
+    assert _told(match, ears) == []
