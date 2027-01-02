@@ -237,7 +237,8 @@ def _courses(index, listed):
             module = importlib.import_module("Systems.%s.%s" % (folder, menu))
             course = module.CreateMenus()
             if index in msg.NOT_MAPS:
-                course.InitializeAllSets()
+                with maps.as_the_original():
+                    course.InitializeAllSets()
                 if index == msg.STATION_SYSTEMS:
                     for name in STATION_REGIONS[folder]:
                         net_world.load_region(name)

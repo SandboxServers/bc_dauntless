@@ -123,10 +123,10 @@ def _run(match, seconds, until=None):
 
 
 def _go(match, module, tunnel):
-    """The course button (a dash, within one system), or the tunnel the engine
-    takes between systems."""
+    """The course button, or the warp sequence itself. Both take the tunnel:
+    a match's regions have no system map to dash across."""
+    _tunnel()
     if tunnel:
-        _tunnel()
         warp.WarpSequence_Create(match.player_ship, module,
                                  placement="Player Start").Play()
     else:
@@ -166,7 +166,7 @@ def test_our_warp_is_told_once_and_we_arrive(game, tunnel):
     (ship, region, point, seconds), = told.session.warps()
     assert (ship, region) == (match.own_id, "Albirea1")
     # The host lets us out after that and 3.55 s more: not before the engine does.
-    assert (2.4 if tunnel else 5.0) <= seconds <= 60.0
+    assert 2.4 <= seconds <= 60.0
     assert point != (0.0, 0.0, 0.0)
 
 

@@ -13,6 +13,7 @@ import App
 
 from engine.net import features, health, messages as msg, ship_state, weapons
 from engine.net.codec import CodecError
+from engine.net.features import maps
 
 SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
@@ -49,8 +50,9 @@ def load_region(name: str):
         whole = name.startswith("Multi") or name == "Starbase12"
         folder = name if whole else name.rstrip("0123456789")
         module = "Systems.%s.%s" % (folder, name)
-        __import__(module)
-        sys.modules[module].Initialize()
+        with maps.as_the_original():
+            __import__(module)
+            sys.modules[module].Initialize()
         pSet = App.g_kSetManager.GetSet(name)
     return pSet
 
