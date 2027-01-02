@@ -25,6 +25,11 @@ the original's helm counts them (MissionLib.GrabWarpObstaclesFromSet). One
 whose sphere we are already inside (a starbase's reaches past where ships
 arrive) counts only if the line meets its model.
 
+A station has the original's size here, for the line and for where a warp comes
+out. The engine takes the corners of the box around the model (296 for
+Starbase 12, not 181): no place about it then counts as empty, and a ship came
+out wherever the last try fell, in the hull too.
+
 0x10: [10][class 0x812A][event 0x8000EC][source 0][ship][len u8]
       [region module][x f32][y f32][z f32][warp time f32]
 0x1F: [1F][ship][len i32][region name, its end counted][00]
@@ -67,6 +72,8 @@ REGIONS = {"Albirea": ("Albirea1", "Albirea2", "Albirea3"),
 ARRIVAL = "Player Start"
 EXIT_RANGE = 100            # units either side of the middle
 EXIT_TRIES = 50             # then take what we have
+# The original's size of a station (openbc-server's ship data, off the game).
+STATION_SIZES = {"ships.FedStarbase": 181.0623}
 
 # A host with the single-player systems numbers its map's system 0 to players
 # who kept its file, which then loads these: (folder, menu module, first region).
@@ -234,9 +241,15 @@ def _ships(pShip):
     import App
     pSet = pShip.GetContainingSet()
     return [(other, _xyz(other.GetWorldLocation()),
-             other.GetRadius() + pShip.GetRadius())
+             _size(other) + pShip.GetRadius())
             for other in (pSet.GetClassObjectList(App.CT_SHIP) if pSet else ())
             if other is not pShip]
+
+
+def _size(thing) -> float:
+    """How large the original takes a ship or a planet to be."""
+    script = getattr(thing, "GetScript", None)
+    return STATION_SIZES.get(script() if script else None) or thing.GetRadius()
 
 
 def _meets(here, way, at, reach) -> bool:
@@ -450,7 +463,7 @@ def _empty(pSet, at, radius, mover):
     for kind in (App.CT_SHIP, App.CT_PLANET):
         for other in pSet.GetClassObjectList(kind):
             if other is not mover and math.dist(
-                    at, _xyz(other.GetWorldLocation())) <= radius + other.GetRadius():
+                    at, _xyz(other.GetWorldLocation())) <= radius + _size(other):
                 return False
     return True
 

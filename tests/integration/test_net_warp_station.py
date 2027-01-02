@@ -49,6 +49,17 @@ def _angle_off(way, y):
     return math.dist((0.0, y, 0.0), [w * max(0.0, y * way[1]) for w in way])
 
 
+def test_a_warp_comes_out_clear_of_the_stations_own_size(game):
+    # As the engine sizes the drawn model, no place about it would be empty.
+    me, station = _beside(game, 144.0, 296.0)
+    assert station.GetScript() == "ships.FedStarbase"
+    for _ in range(40):
+        net_warp._draw_exit(me.GetContainingSet(), "Player Start", me)
+        mark = me.GetContainingSet().GetObject("Player Start").GetWorldLocation()
+        off = math.dist((mark.x, mark.y, mark.z), (0.0, 144.0, 0.0))
+        assert off > STARBASE + GALAXY
+
+
 def test_a_station_in_the_line_is_turned_away_from(game):
     me, _ = _beside(game, 500.0)
     way = net_warp.clear_heading(me, AHEAD)
