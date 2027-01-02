@@ -18,7 +18,7 @@ import importlib
 
 NAMES = ("host_file", "cloak", "collisions", "warp", "chat", "match_flow",
          "screens", "story", "story_pilot", "torpedoes", "late_join",
-         "wrecks")
+         "wrecks", "cannons")
 
 
 def _load():
