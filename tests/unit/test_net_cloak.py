@@ -18,6 +18,9 @@ class _Cloak:
     def IsTryingToCloak(self):
         return self.on
 
+    def IsCloaked(self):
+        return False
+
     def IsDisabled(self):
         return self.broken
 

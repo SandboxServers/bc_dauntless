@@ -80,7 +80,7 @@ class Client:
         elif opcode == msg.SETTINGS:
             self.settings = msg.parse_settings(m)
             if self.settings.new_name:
-                self.session.name = self.settings.new_name
+                self.session.rename(self.settings.new_name)
         elif opcode == msg.GAME_INIT:
             self.session.send(msg.ready())
         elif opcode == msg.MATCH_SETTINGS and len(m) >= 3:

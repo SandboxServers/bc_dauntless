@@ -108,6 +108,20 @@ class Session:
 
     # -- sending --------------------------------------------------------------
 
+    def rename(self, name: str):
+        """The host gave us another name: say who we are again, as original
+        clients do. A host that only relays would else keep the others on the
+        name we came with."""
+        if name == self.name:
+            return
+        self.name = name
+        if self.state == "connected":
+            self._queue_identity()
+
+    def _queue_identity(self):
+        self._queue_low(T_IDENTITY, bytes([self.player]) + self._local_ip +
+                        self.name.encode("utf-16-le") + b"\0\0")
+
     def _send_connect(self, now):
         word = self.password.encode("utf-16-le") + b"\0\0"
         body = (bytes([0xC0, 0, 0]) + self._local_ip +
@@ -250,8 +264,7 @@ class Session:
         if kind == T_CONNECT and self.state == "connecting" and body:
             self.player = body[0]
             self.state = "connected"
-            self._queue_low(T_IDENTITY, bytes([self.player]) + self._local_ip +
-                            self.name.encode("utf-16-le") + b"\0\0")
+            self._queue_identity()
         elif kind == T_IDENTITY and len(body) > 5:
             # [player][address:4][name utf-16]
             self.names[body[0]] = body[5:].decode("utf-16-le", "replace") \

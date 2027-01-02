@@ -68,6 +68,7 @@ class World:
         self._back_at = None        # when we return, while we are lost
         self._burning_until = float("-inf")     # our lost ship, until then
         self.may_return = None      # a screen may hold us back a while
+        self.may_enter = None       # ... and before our first ship
         self._shapes = {}           # host object id -> ship_state.shape()
         self.ships = {}             # host object id -> engine ship
         self.own_id = 0
@@ -241,6 +242,8 @@ class World:
         # Runs on while our ship is lost or the round is over.
         features.call("watch", self, now)
         if not self.own_id:
+            if self.may_enter is not None and not self.may_enter():
+                return
             self._spawn()
         if self._back_at is not None:
             if (now >= self._back_at and self.new_ship is not None

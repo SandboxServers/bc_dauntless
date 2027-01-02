@@ -52,6 +52,7 @@ class Match:
         self.end_time = None        # game seconds, with a time limit
         self.limit = None           # tens of thousands of points (kills: Mission5)
         self.team_mode = False
+        self.mission = ""           # the rules' script, such as Mission3
         self.starbase = False
         self.team = None            # ours
         self.teams = {}             # player number -> team
@@ -177,6 +178,7 @@ def match_settings(client, m: bytes):
     if settings is not None:
         match._game_start = (settings.game_time, _clock())
         mission = settings.map_name.rsplit(".", 1)[-1]
+        match.mission = mission
         match.team_mode = mission in _TEAM_MAPS
         match.starbase = mission == _STARBASE_MAP
 
@@ -367,8 +369,8 @@ def _new_round(world, event=None):
     _clear_the_others(world)
     _give_back()
     world.weapons.held.clear()
-    if world.own_id:
-        world._back_at = -math.inf
+    # None: no ship of ours yet (still choosing one), nothing to bring back.
+    world._back_at = -math.inf if world.own_id else None
 
 
 EVENTS = {"match over": _over, "restart": _new_round}
