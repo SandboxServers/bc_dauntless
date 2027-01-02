@@ -40,6 +40,24 @@ unmapped placement.
 """
 from __future__ import annotations
 
+import contextlib
+
+_SHIPPED_ATTR = "_dauntless_as_shipped"
+_shipped = False        # true while regions are made as their scripts have them
+
+
+@contextlib.contextmanager
+def as_shipped():
+    """Regions made inside get no system map and nothing of ours: a match
+    has what the scripts place (engine/net/features/maps.py)."""
+    global _shipped
+    before, _shipped = _shipped, True
+    try:
+        yield
+    finally:
+        _shipped = before
+
+
 _WRAPPED_ATTR = "_dauntless_region_map_wrap"
 _FLAG_ATTR = "_system_map_applied"
 
@@ -90,7 +108,9 @@ def on_region_module_exec(module, qualname: str) -> None:
         import App
         from engine.systems import apply_map
         pSet = App.g_kSetManager.GetSet(set_name)
-        if pSet is not None:
+        if pSet is not None and _shipped:
+            setattr(pSet, _SHIPPED_ATTR, True)
+        elif pSet is not None:
             apply_map.apply_to_set(pSet, set_name)
             _place_home_stations(pSet, set_name)
             _add_arrival_points(pSet, set_name)
@@ -153,7 +173,7 @@ def check_realized(pSet) -> bool:
     to fail loud (see its docstring and test_a_raising_initialize_propagates_
     and_maps_nothing).
     """
-    if pSet is None or is_mapped(pSet):
+    if pSet is None or is_mapped(pSet) or getattr(pSet, _SHIPPED_ATTR, False):
         return True
     try:
         from engine.systems import resolve
