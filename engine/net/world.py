@@ -16,7 +16,6 @@ from engine.net.features import maps, switches
 
 SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
-SPAWN_RANGE = 60.0          # a warp's arrival: units either side of the middle
 BACK_AFTER_S = 0.1          # past the end of the burning, as recorded games have it
 NUMBER_STEP = 0x80          # a next ship's id, past the parts of the last
 

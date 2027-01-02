@@ -11,6 +11,10 @@ updates tell, and is then out of sight until 0x1F (the host's, when the warp is
 over) puts it in its region. A ship is kept in the engine's set of the region
 it is in, so one somewhere else is not shown and cannot be targeted.
 
+Where a warp comes out is the warper's game's to draw, as the original's does
+in a match (WarpSequence.py): each coordinate within 100 of the middle, drawn
+again until the place is empty, whatever the region's own arrival point says.
+
 0x10: [10][class 0x812A][event 0x8000EC][source 0][ship][len u8]
       [region module][x f32][y f32][z f32][warp time f32]
 0x1F: [1F][ship][len i32][region name, its end counted][00]
@@ -46,6 +50,8 @@ TRANSIT = "warp"            # the engine's set for our own ship in the tunnel
 REGIONS = {"Albirea": ("Albirea1", "Albirea2", "Albirea3"),
            "Poseidon": ("Poseidon1", "Poseidon2")}
 ARRIVAL = "Player Start"
+EXIT_RANGE = 100            # units either side of the middle
+EXIT_TRIES = 50             # then take what we have
 
 # A host with the single-player systems numbers its map's system 0 to players
 # who kept its file, which then loads these: (folder, menu module, first region).
@@ -62,6 +68,8 @@ STATION_REGIONS = {"Starbase12": ("Starbase12",),
                    "Vesuvi": ("Vesuvi5", "Vesuvi6")}
 
 _log = logging.getLogger(__name__)
+_aimed = None               # our warp (dash or sequence) whose exit is drawn
+_drawn = set()              # regions whose arrival point we have drawn
 _leaving = {}               # object id -> when it is gone from view (None: new)
 
 
@@ -126,9 +134,10 @@ _menus = None           # the map the course menus were built for
 
 
 def started(world, mission):
-    global _ship, _believed, _menus
-    _ship, _believed, _menus = None, "", None
+    global _ship, _believed, _menus, _aimed
+    _ship, _believed, _menus, _aimed = None, "", None, None
     _leaving.clear()
+    _drawn.clear()
     _watch_restarts(world.client)
     _fly_at_match_pace()
     _no_shuttles()
@@ -136,8 +145,9 @@ def started(world, mission):
 
 
 def stopped():
-    global _ship, _believed, _menus
-    _ship, _believed, _menus = None, "", None
+    global _ship, _believed, _menus, _aimed
+    _ship, _believed, _menus, _aimed = None, "", None, None
+    _drawn.clear()
     _leaving.clear()
     _fly_at_our_own_pace()
     _shuttles_again()
@@ -234,7 +244,7 @@ def _offer_courses(world):
             _courses(index, listed)
     for pSet in App.g_kSetManager.GetAllSets():
         if pSet.GetName() not in had:
-            _scatter(pSet)
+            _draw_exit(pSet, ARRIVAL, world.player_ship)
 
 
 def _courses(index, listed):
@@ -277,12 +287,29 @@ def _system_script(index):
     return None
 
 
-def _scatter(pSet):
-    """Somewhere new to arrive in a region, so that two who warp there do not
-    come out in one another."""
-    from engine.net.world import SPAWN_RANGE
-    at = tuple(random.uniform(-SPAWN_RANGE, SPAWN_RANGE) for _ in range(3))
-    _waypoint(pSet, ARRIVAL, at)
+def _empty(pSet, at, radius, mover):
+    """Whether nothing in the region reaches into a ball there (the engine's
+    own IsLocationEmptyTG says yes to everything)."""
+    import App
+    for kind in (App.CT_SHIP, App.CT_PLANET):
+        for other in pSet.GetClassObjectList(kind):
+            if other is not mover and math.dist(
+                    at, _xyz(other.GetWorldLocation())) <= radius + other.GetRadius():
+                return False
+    return True
+
+
+def _draw_exit(pSet, placement, mover):
+    """Put an arrival point where the original would bring the ship out, so that
+    two who warp there do not come out in one another."""
+    radius = mover.GetRadius() * 1.25
+    for _ in range(EXIT_TRIES):
+        at = tuple(float(random.randrange(2 * EXIT_RANGE) - EXIT_RANGE)
+                   for _ in range(3))
+        if _empty(pSet, at, radius, mover):
+            break
+    _waypoint(pSet, placement, at)
+    _drawn.add(pSet.GetName())
 
 
 def _waypoint(pSet, name, at):
@@ -457,6 +484,41 @@ def _xyz(v):
     return (v.x, v.y, v.z)
 
 
+def _aim(world):
+    """Draw where our warp comes out, as soon as we see it under way: before the
+    ship is put there and before the host is told."""
+    global _aimed
+    from engine.systems import arrival_points
+    player = world.player_ship
+    dash = player.__dict__.get("_dash")
+    warping = dash if dash is not None else _sequence(player)
+    if warping is None or warping is _aimed:
+        _aimed = warping
+        return
+    _aimed = warping
+    try:
+        if dash is not None:
+            pSet = dash.__dict__.get("dest_set")
+            placement = dash.__dict__.get("placement")
+            if pSet is None or not placement:
+                return                  # a dash at a heading, to no place
+            # The dash's path is planned already: move its end only if we must.
+            mark = pSet.GetObject(placement)
+            if pSet.GetName() in _drawn and mark is not None and _empty(
+                    pSet, _xyz(mark.GetWorldLocation()),
+                    player.GetRadius() * 1.25, player):
+                return
+        else:
+            module = warping.GetDestination()
+            if not module:
+                return
+            pSet = warping.GetDestinationSet() or _region(module.rsplit(".", 1)[-1])
+            placement = arrival_points.placement_in(pSet, warping.GetPlacementName())
+        _draw_exit(pSet, placement, player)
+    except Exception:
+        _log.exception("no place drawn to come out of warp")
+
+
 def _tell_host(world, module, point, seconds):
     wait = min(60.0, max(0.0, seconds + LATE_S - HOST_BESIDES_S)) if seconds else 0.0
     world.client.session.send(start_warp(world.own_id, module, point, wait))
@@ -483,7 +545,7 @@ def _own(world):
     if module:
         _tell_host(world, module, _xyz(player.GetWorldLocation()), 0.0)
         _believed = here
-        _scatter(pSet)
+        _draw_exit(pSet, ARRIVAL, player)
 
 
 def _render(pSet):
@@ -546,6 +608,7 @@ def tick(world, now, game_time):
         _offer_courses(world)       # another map
     if world.player_ship is not _ship:
         _new_ship(world)
+    _aim(world)
     _own(world)
     _keep_places(world)
 
