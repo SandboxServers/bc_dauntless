@@ -15,27 +15,22 @@ away again when the match is left.
 - A nebula does not hide a ship, withhold its identity or shorten the reported
   range. It changes the distance that the range is held against
   (nebula_distance.py).
-- A probe we launch is announced to the host as the original game announces
-  one, a ship of no player's: [02][seat] and then a ship's create.
-  openbc-server as it is drops it, so only an original host shows it to others.
+- "Launch Probe" is greyed out, as the original has it in multiplayer.
 """
 
 import math
 from dataclasses import replace
 
+import App
 import _dauntless_host as _h
 
 from engine.appc import (native_combat, perception, sensor_contacts,
                          sensor_detection, sensor_dials, sensor_media)
-from engine.net import messages as msg, nebula_distance, ship_state
+from engine.net import nebula_distance
 
 _saved = []                 # (module, name, what it held before the match)
 _started = set()            # ids of the ships whose identification we hold
-_probes = {}                # our probe's engine id -> its number on the wire
-_probes_of = 0              # our ship's number, which theirs follow
-
-PROBE_NUMBERS = 0x40        # past our own parts, short of the next ship's
-PROBE_STEP = 6              # a probe and its parts
+_greyed = []                # the Launch Probe buttons we have switched off
 
 
 def _mine(observer) -> bool:
@@ -55,19 +50,14 @@ def _comparable(player, target) -> bool:
 
 
 def _within(player, target, fraction) -> bool:
-    """Whether the ship, or a probe of ours, has the target within that
-    fraction of its range, by a nebula's distance."""
-    for watcher in [player] + list(player.GetSensorSubsystem().probes()):
-        if not _comparable(watcher, target):
-            continue
-        reach = sensor_detection.effective_sensor_range(watcher)
-        distance = nebula_distance.between(watcher, target)
-        if distance is None:
-            at, to = watcher.GetWorldLocation(), target.GetWorldLocation()
-            distance = math.dist((at.x, at.y, at.z), (to.x, to.y, to.z))
-        if reach > 0.0 and distance <= reach * fraction:
-            return True
-    return False
+    """Whether we have the target within that fraction of our range, by a
+    nebula's distance."""
+    reach = sensor_detection.effective_sensor_range(player)
+    distance = nebula_distance.between(player, target)
+    if distance is None:
+        at, to = player.GetWorldLocation(), target.GetWorldLocation()
+        distance = math.dist((at.x, at.y, at.z), (to.x, to.y, to.z))
+    return reach > 0.0 and distance <= reach * fraction
 
 
 def _detects(player, target):
@@ -163,59 +153,50 @@ def _identify(world):
         sensor_contacts.schedule_scan(ship, sensors.GetIdentificationTime())
 
 
-def probe_create(seat, number, probe) -> bytes:
-    """The probe as the original tells it: at rest where it left the ship."""
-    import Multiplayer.SpeciesToShip as species_to_ship
-    at = probe.GetWorldLocation()
-    rotation = probe.GetWorldRotation()
-    forward, up = rotation.GetCol(1), rotation.GetCol(2)
-    created = msg.create_ship(msg.ShipCreate(
-        number, species_to_ship.PROBE, (at.x, at.y, at.z),
-        msg.quaternion((forward.x, forward.y, forward.z), (up.x, up.y, up.z)),
-        0.0, probe.GetName(), probe.GetContainingSet().GetName(),
-        systems=ship_state.fresh_systems(probe)))
-    return bytes((msg.CREATE, seat)) + created[3:]      # no player's number
+def _probe_button():
+    menu = App.TacticalControlWindow_GetTacticalControlWindow()
+    if menu is None:
+        return None
+    database = App.g_kLocalizationManager.Load("data/TGL/Bridge Menus.tgl")
+    science = menu.FindMenu(database.GetString("Science"))
+    button = (science.GetButtonW(database.GetString("Launch Probe"))
+              if science else None)
+    App.g_kLocalizationManager.Unload(database)
+    return button
 
 
-def _tell_probes(world):
-    global _probes_of
-    if not world.own_id:
-        return
-    if _probes_of != world.own_id:
-        _probes_of = world.own_id
-        _probes.clear()
-    sensors = world.player_ship.GetSensorSubsystem()
-    if sensors is None:
-        return
-    for probe in sensors.probes():
-        identity = probe.GetObjID()
-        if identity in _probes:
-            continue
-        _probes[identity] = (world.own_id + PROBE_NUMBERS
-                             + PROBE_STEP * len(_probes))
-        world.client.session.send(probe_create(
-            world.client.settings.seat, _probes[identity], probe))
+def _grey_probe_button():
+    button = _probe_button()
+    if button is not None and button.IsEnabled():
+        button.SetDisabled()
+        _greyed.append(button)
+
+
+def watch(world, now):
+    # Again each tick: the menu is made anew with a bridge, and the game's
+    # scripts switch the button on after an in-system warp.
+    if _saved:
+        _grey_probe_button()
 
 
 def tick(world, now, game_time):
     # The engine shortens a ship's range inside a nebula; the original does not.
     _h.nebula_sensor_restore(world.player_ship)
     _identify(world)
-    _tell_probes(world)
 
 
 def stopped():
-    global _probes_of
     if _saved:
         while _saved:
             module, name, value = _saved.pop()
             setattr(module, name, value)
         native_combat.push_globals()
     _started.clear()
-    _probes.clear()
-    _probes_of = 0
+    while _greyed:
+        _greyed.pop().SetEnabled()
 
 
 def started(world, mission):
     stopped()
     _install()
+    _grey_probe_button()
