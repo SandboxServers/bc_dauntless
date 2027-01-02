@@ -27,6 +27,11 @@ def wanted() -> str:
     return os.environ.get("DAUNTLESS_JOIN", "").strip()
 
 
+def running() -> bool:
+    """In a match: the world there does not wait for us."""
+    return _world is not None
+
+
 def connect(address: str, name: str, password: str = "") -> Client:
     """Start connecting; the caller pumps update() until "in game"."""
     host, _, port = address.partition(":")

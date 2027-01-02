@@ -3068,13 +3068,26 @@ class _PauseMenuController:
         self._open = False
         self._quit_requested = False
         self._external_freeze = False
+        self._let_go = False
 
     @property
     def is_open(self) -> bool: return self._open
 
     @property
     def sim_frozen(self) -> bool:
-        return self._open or self._external_freeze
+        if self._external_freeze:
+            return True
+        if not self._open:
+            return False
+        # A match on a server runs on under the menu: a stopped game also
+        # stops speaking, and the host drops the player.
+        from engine.net import mission as _net_mission
+        return not _net_mission.running()
+
+    def take_let_go(self) -> bool:
+        """True once for each time the menu opens."""
+        due, self._let_go = self._open and not self._let_go, self._open
+        return due
 
     def set_external_freeze(self, frozen: bool) -> None:
         """Freeze the sim without opening the menu. Host loop calls this once
@@ -3100,6 +3113,19 @@ class _PauseMenuController:
         """Poll escape-pressed and toggle on edge."""
         if h.key_pressed(h.keys.KEY_ESCAPE):
             self.toggle()
+
+
+def _release_held_fire(input_map) -> None:
+    """Let go of the triggers: with the menu over a running match their
+    release is not polled, and the weapons would fire on."""
+    import App  # deferred: module-top import reorders sound-manager init
+    for action, wc in (("fire_primary", App.WC_F),
+                       ("fire_secondary", App.WC_X),
+                       ("fire_tertiary", App.WC_G)):
+        App.g_kInputManager.OnKeyUp(wc)
+        _fn_key_prev[input_map.code(action)] = False
+    for wc in (App.WC_LBUTTON, App.WC_RBUTTON, App.WC_MBUTTON):
+        App.g_kInputManager.OnKeyUp(wc)
 
 
 def _apply_view_mode_side_effects(view_mode: "_ViewModeController", h) -> None:
@@ -10935,7 +10961,18 @@ def _run_frame_sim(ctx: FrameSimContext, *, mx: float, my: float,
     # instead: DevTools freezes the sim, so gating F12 on sim_frozen
     # would make it impossible to press F12 a second time to close
     # DevTools again.
-    if not pause.sim_frozen:
+    if pause.is_open and not pause.sim_frozen:
+        # The menu over a running match: the ship flies on as it was set,
+        # with nobody at the controls.
+        if pause.take_let_go():
+            _release_held_fire(input_map)
+        if player is not None:
+            player_control.apply(player, _player_dt, _NO_INPUT)
+        if _h is not None:
+            host_io.consume_mouse_delta()
+    elif not pause.is_open:
+        pause.take_let_go()             # ready for the next opening
+    if not (pause.sim_frozen or pause.is_open):
         # Apply keyboard input to the player ship's transform and to the
         # orbit camera (see _apply_input below).
 
@@ -13448,7 +13485,7 @@ def run(mission_name: Optional[str] = None,
                             # letterbox pins the view where the mission wants it.
                             from engine.appc.top_window import TopWindow_GetTopWindow
                             _tw = TopWindow_GetTopWindow()
-                            if _bridge_freelook_suppressed(
+                            if pause.is_open or _bridge_freelook_suppressed(
                                     crew_menu_open=crew_menu_panel.has_open_menu(),
                                     cutscene_active=_tw.IsCutsceneMode(),
                                     bridge_cutscene_pending=cutscene.has_pending_camera()):
