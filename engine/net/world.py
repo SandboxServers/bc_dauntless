@@ -111,7 +111,16 @@ class World:
             phasers.SetPowerLevel(App.PhaserSystem.PP_MEDIUM)
         self.ships[told.object_id] = pShip
         switches.made(self, told.object_id, pShip, told.systems)
+        self._damaged(pShip, told.systems)
         self._place(pShip, told)
+
+    def _damaged(self, pShip, block):
+        """The damage a ship already has when we first hear of it."""
+        try:
+            shape = ship_state.shape(pShip)
+            health.apply(pShip, shape, ship_state.read_health(shape, block))
+        except CodecError:
+            pass                    # another install's ship: as it was made
 
     def _place(self, pShip, told: msg.ShipCreate):
         forward, up = msg.axes(told.rotation)
