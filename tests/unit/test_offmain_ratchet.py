@@ -251,6 +251,8 @@ REFUSES = {
     'combat_torpedo_feed_frame': (S, 0, 0),
     'combat_torpedo_feed_reset_counts': (),
     'combat_tractor_force': (S, 0),
+    'combat_tractor_brake': (0, 0.0, 0.0),
+    'combat_tractor_match': (None,),
     'combat_tractor_force_step': ([], 0.0),
     'combat_unregister': (0,),
     'combat_vfx_feed_frame': (),
