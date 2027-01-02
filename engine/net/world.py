@@ -50,7 +50,7 @@ def load_region(name: str):
         whole = name.startswith("Multi") or name == "Starbase12"
         folder = name if whole else name.rstrip("0123456789")
         module = "Systems.%s.%s" % (folder, name)
-        with maps.as_the_original():
+        with maps.making(name):
             __import__(module)
             sys.modules[module].Initialize()
         pSet = App.g_kSetManager.GetSet(name)

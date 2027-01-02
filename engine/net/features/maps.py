@@ -1,4 +1,4 @@
-"""A match's regions, laid out as everyone else has them.
+"""A multiplayer map's regions, laid out as everyone else has them.
 
 A region is made by running its script, on every machine for itself, and the
 others and the host have exactly what the script places. So while a match
@@ -48,6 +48,16 @@ class Generator:
 
 
 _game_wrapper = None
+
+
+# The regions of the multiplayer maps. A match may also have single-player
+# systems; those are left as the engine makes them.
+MAPS = ("Multi", "Albirea", "Poseidon")
+
+
+def making(name):
+    """What to make the region of this name inside."""
+    return as_the_original() if name.startswith(MAPS) else contextlib.nullcontext()
 
 
 def _single(x):
