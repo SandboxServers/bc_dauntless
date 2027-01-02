@@ -287,7 +287,9 @@ def test_the_host_blows_us_up_and_we_come_back(region):
     assert made[0].IsDying()
     told.session.sent.clear()
     match.tick(3.0)
-    assert not told.session.sent                # a wreck says nothing
+    # A burning ship says where it is, and nothing else.
+    assert [msg.parse_state(m).object_id for m in told.session.sent] == [first]
+    told.session.sent.clear()
     match.tick(2.0 + 5.0 + world.BACK_AFTER_S)
     assert match.own_id == first + world.NUMBER_STEP
     assert match.player_ship is made[1]

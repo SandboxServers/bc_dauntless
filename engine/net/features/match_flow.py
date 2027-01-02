@@ -274,6 +274,7 @@ def _restart(client, m: bytes):
     if match.minutes is not None:
         match.end_time = int(match.game_time()) + match.minutes * 60
     client.ships.clear()                # every ship of the round is gone
+    getattr(client, "wrecks", {}).clear()
     if match.team is not None:
         _join_a_team(client)            # before the new ship is made
     client.events.append(("restart",))
@@ -355,6 +356,7 @@ def _over(world, event=None):
     weapons.active = None
     world.weapons.held.clear()
     world._back_at = math.inf
+    world._burning_until = -math.inf
     # A story's ending is played around our ship; it keeps no round.
     if world.own_id and getattr(world.client, "story", None) is None:
         _take_our_ship(world)

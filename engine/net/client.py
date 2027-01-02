@@ -23,6 +23,7 @@ class Client:
         self.system_index = 0       # the match's star system, 1-9
         self.players = getattr(session, "names", {})  # player number -> name
         self.ships = {}             # object id -> msg.ShipCreate, as last told
+        self.wrecks = {}            # and of those burning: they still move
         self.chat = []              # (player, text, team only)
         self._whole = {}            # object id -> last whole position
         self._heard = {}            # (object id, field) -> game time taken
@@ -93,6 +94,7 @@ class Client:
         elif opcode in (msg.CREATE, msg.CREATE_PLAYER):
             ship = msg.parse_create(m)
             if ship is not None:
+                self.wrecks.pop(ship.object_id, None)
                 self.ships[ship.object_id] = ship
                 self._whole[ship.object_id] = ship.position
                 self.events.append(("ship", ship))
@@ -103,10 +105,13 @@ class Client:
         elif opcode == msg.PYTHON_EVENT:
             gone = msg.parse_exploding(m) if len(m) >= 25 else None
             if gone is not None:
-                self.ships.pop(gone[0], None)
+                burning = self.ships.pop(gone[0], None)
+                if burning is not None:
+                    self.wrecks[gone[0]] = burning
                 self.events.append(("exploding",) + gone)
         elif opcode == msg.DELETE_OBJECT and len(m) >= 5:
             object_id = Reader(m[1:]).i32()
+            self.wrecks.pop(object_id, None)
             if self.ships.pop(object_id, None) is not None:
                 self.events.append(("gone", object_id))
         elif opcode in (msg.CHAT, msg.TEAM_CHAT):
@@ -137,7 +142,7 @@ class Client:
             self.events.append(("health", u.object_id, u.health))
         if u.cloaked is not None and self._newer(u.object_id, "cloak", u.game_time):
             self.events.append(("cloaked", u.object_id, u.cloaked))
-        ship = self.ships.get(u.object_id)
+        ship = self.ships.get(u.object_id) or self.wrecks.get(u.object_id)
         if ship is None:
             return
         changed = False

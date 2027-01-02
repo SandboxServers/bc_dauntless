@@ -64,6 +64,7 @@ class World:
         self.species = species
         self.new_ship = new_ship
         self._back_at = None        # when we return, while we are lost
+        self._burning_until = float("-inf")     # our lost ship, until then
         self.may_return = None      # a screen may hold us back a while
         self._shapes = {}           # host object id -> ship_state.shape()
         self.ships = {}             # host object id -> engine ship
@@ -137,6 +138,7 @@ class World:
         ship_death.begin(pShip)
         if object_id == self.own_id:
             self._back_at = now + seconds + BACK_AFTER_S
+            self._burning_until = now + seconds
             self.weapons.held.clear()
         else:                       # the engine takes it away when burnt out
             self.ships.pop(object_id)
@@ -147,6 +149,7 @@ class World:
         self.player_ship = self.new_ship()
         self.player_ship.SetHurtable(0)
         self._back_at, self._whole = None, None
+        self._burning_until = float("-inf")
         self.weapons = weapons.Weapons(self)
         weapons.active = self.weapons
         self._spawn(self.own_id + NUMBER_STEP)
@@ -241,6 +244,8 @@ class World:
             if (now >= self._back_at and self.new_ship is not None
                     and (self.may_return is None or self.may_return())):
                 self._come_back()
+            elif now < self._burning_until:
+                self._tell(now, game_time)  # it drifts on, and is still seen
             return
         self._tell(now, game_time)
         self.weapons.tell()
