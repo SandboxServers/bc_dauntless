@@ -25,6 +25,7 @@ class Client:
         self.players = getattr(session, "names", {})  # player number -> name
         self.ships = {}             # object id -> msg.ShipCreate, as last told
         self.wrecks = {}            # and of those burning: they still move
+        self.highest = {}           # seat's range -> highest object id told of
         self.chat = []              # (player, text, team only)
         self._whole = {}            # object id -> last whole position
         self._heard = {}            # (object id, field) -> game time taken
@@ -68,6 +69,8 @@ class Client:
         return out
 
     def _handle(self, m: bytes):
+        if m[:1] in (bytes([msg.CREATE]), bytes([msg.CREATE_PLAYER])):
+            self._note_number(m)    # ahead of any part that takes it
         if not m or features.message(self, m):
             return
         opcode = m[0]
@@ -126,6 +129,16 @@ class Client:
             self.events.append(("unhandled", m))
         else:
             self.events.append(("message", m))     # the game scripts' own
+
+    def _note_number(self, m: bytes):
+        """A number told to us is taken: ours go past it (world.py)."""
+        r = Reader(m[3 if m[0] == msg.CREATE_PLAYER else 2:])
+        if r.left() < 8:
+            return
+        r.i32()                     # the object's class
+        object_id = r.i32()
+        seat = (object_id - msg.first_ship_id(0)) // msg.SEAT_IDS
+        self.highest[seat] = max(object_id, self.highest.get(seat, object_id))
 
     def _answer_file_check(self, m: bytes):
         try:

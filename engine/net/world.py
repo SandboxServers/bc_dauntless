@@ -229,6 +229,11 @@ class World:
         position, forward, up, speed = self._pose()
         seat = self.client.settings.seat
         self.own_id = ship_id or msg.first_ship_id(seat)
+        # Past all we were told of in our range, as the original numbers:
+        # the starbase has the first player's first number.
+        told = getattr(self.client, "highest", {}).get(seat)
+        if told is not None and told >= self.own_id:
+            self.own_id = told + NUMBER_STEP
         self.client.session.send(msg.create_ship(msg.ShipCreate(
             self.own_id, self.species, position,
             msg.quaternion(forward, up), speed, self.client.session.name,
@@ -273,6 +278,11 @@ class World:
         for event in events:
             features.event(self, event)
             if event[0] == "ship":
+                if (event[1].object_id == self.own_id
+                        and event[1].player is None):
+                    # The host's own ship, heard of after we took its number:
+                    # the host dropped ours, which goes in again.
+                    self._spawn(self.own_id)
                 if event[1].object_id != self.own_id:
                     self._make(event[1])
             elif event[0] == "moved":
