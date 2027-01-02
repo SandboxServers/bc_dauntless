@@ -6,7 +6,8 @@ Once the ship has left at warp the host is told where to and for how long
 (0x10); any other change of region is told the same way, with no time, so the
 host's idea of where we are cannot stay wrong.
 
-The others: 0x10 takes a ship out of sight, 0x1F (the host's, when the warp is
+The others: a ship that warps is seen to fly off for a few seconds, as its
+updates tell, and is then out of sight until 0x1F (the host's, when the warp is
 over) puts it in its region. A ship is kept in the engine's set of the region
 it is in, so one somewhere else is not shown and cannot be targeted.
 
@@ -33,6 +34,11 @@ HOST_BESIDES_S = 3.55
 LATE_S = 1.0
 DASH_FLIGHT_S = 10.0        # the engine's in-system flight, about
 
+# How long another's ship stays in view after its warp begins. The original's
+# warper says so at the button, stands about a second, then streaks about 1000
+# units, and its watchers see all of it (3 to 4 s in recorded games).
+DEPART_S = 3.5
+
 ELSEWHERE = "NetWarp"       # our set for ships between places
 TRANSIT = "warp"            # the engine's set for our own ship in the tunnel
 # The maps of several regions, by the game's system script.
@@ -56,6 +62,7 @@ STATION_REGIONS = {"Starbase12": ("Starbase12",),
 
 _log = logging.getLogger(__name__)
 _replaced = {}              # (module, name) -> the game's own function
+_leaving = {}               # object id -> when it is gone from view (None: new)
 
 
 # -- the messages ------------------------------------------------------------
@@ -92,10 +99,11 @@ def parse_enter_set(m: bytes):
 
 
 def _read_warp(client, m):
-    ship_id, _, point, _ = parse_start_warp(m)
+    ship_id, _, point, seconds = parse_start_warp(m)
     told = client.ships.get(ship_id)
     if told is not None:
         told.system, told.warp_point = "", point     # "": between places
+        told.warp_time = seconds
         client.events.append(("warp_out", ship_id))
 
 
@@ -120,6 +128,7 @@ _menus = None           # the map the course menus were built for
 def started(world, mission):
     global _ship, _believed, _menus
     _ship, _believed, _menus = None, "", None
+    _leaving.clear()
     _watch_restarts(world.client)
     _fly_at_match_pace()
     _no_shuttles()
@@ -129,6 +138,7 @@ def started(world, mission):
 def stopped():
     global _ship, _believed, _menus
     _ship, _believed, _menus = None, "", None
+    _leaving.clear()
     _docking_again()
     _fly_at_our_own_pace()
     _shuttles_again()
@@ -350,11 +360,30 @@ def _warp_out(world, event):
     if pShip is None:
         return
     warp._flash_npc_departure(pShip)        # where we can see it go
-    _move(pShip, _region(""))
+    # With no warp time it has changed region already: it has no flight to show.
+    if getattr(world.client.ships.get(event[1]), "warp_time", 0.0) > 0.0:
+        _leaving[event[1]] = None
+    else:
+        _move(pShip, _region(""))
+
+
+def watch(world, now):
+    """Take out of view those whose flight away is over; also while our own
+    ship is lost."""
+    for object_id, until in list(_leaving.items()):
+        pShip = world.ships.get(object_id)
+        if pShip is None:
+            del _leaving[object_id]
+        elif until is None:
+            _leaving[object_id] = now + DEPART_S
+        elif now >= until:
+            del _leaving[object_id]
+            _move(pShip, _region(""))
 
 
 def _arrived(world, event):
     from engine.appc import warp
+    _leaving.pop(event[1], None)
     pShip = world.ships.get(event[1])
     told = world.client.ships.get(event[1])
     point = getattr(told, "warp_point", None)
@@ -391,7 +420,7 @@ def _keep_places(world):
     joined us elsewhere, and those made anew."""
     for object_id, pShip in world.ships.items():
         told = world.client.ships.get(object_id)
-        if told is None:
+        if told is None or object_id in _leaving:
             continue
         here = _set_name(pShip)
         want = told.system or ELSEWHERE
@@ -552,6 +581,7 @@ def _exploding(world, event):
 
 def _restart(world, event):
     global _believed
+    _leaving.clear()
     abort(world)
     if _ship is not None:       # the host forgets every warp with the round
         _believed = _set_name(_ship)
