@@ -122,3 +122,11 @@ def test_a_switch_the_host_makes_on_our_ship_is_taken_and_not_told_back(match):
     _hear(match, switches.switch(_id(ship, OWN, ship.GetShields()), False))
     assert not ship.GetShields().IsOn()
     assert match.client.session.sent == []
+
+
+def test_the_host_changing_collision_damage_is_taken(match):
+    match.client.settings = msg.Settings(0.0, True, 0, "")
+    _hear(match, bytes.fromhex("1620"))
+    assert match.client.settings.collision_damage is False
+    _hear(match, bytes.fromhex("1621"))
+    assert match.client.settings.collision_damage is True

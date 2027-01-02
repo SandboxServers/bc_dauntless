@@ -15,9 +15,10 @@ for a slide along one, so a slide is not reported.
 
 import time
 
-from engine.net.codec import Writer
+from engine.net.codec import Reader, Writer
 
 OPCODE = 0x15
+SETTING = 0x16          # [16][bit]: a playing host changed it in its menu
 EVENT_CLASS, EVENT_CODE = 0x8124, 0x800050
 # A stock client scraping another ship reports about every 0.12 s, and the
 # host takes hundreds of hit points for every report that is more than a
@@ -39,6 +40,14 @@ def report(ship_id: int, point, force: float) -> bytes:
     w = Writer().u8(OPCODE).i32(EVENT_CLASS).i32(EVENT_CODE)
     w.i32(0).i32(ship_id)           # a stock client never names the other
     return _aim(w.u8(1), point).f32(force).bytes()
+
+
+def _setting(client, m: bytes):
+    if client.settings is not None:
+        client.settings.collision_damage = Reader(m[1:]).bit()
+
+
+MESSAGES = {SETTING: _setting}
 
 
 def started(world, mission):
