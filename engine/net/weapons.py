@@ -62,6 +62,33 @@ class Weapons:
         self.world = world
         self.held = {}              # system id we told the host we hold: our target then
         self._parts = part_numbers(world.player_ship)
+        self._level, self._ammo = self._settings()  # as the ship was made
+
+    def _settings(self):
+        """Our phaser level and torpedo type, each with its system, or None."""
+        ship = self.world.player_ship
+        phasers = ship.GetPhaserSystem()
+        tubes = ship.GetTorpedoSystem()
+        return (None if phasers is None else (phasers, phasers.GetPowerLevel()),
+                None if tubes is None
+                else (tubes, tubes.GetCurrentAmmoTypeNumber()))
+
+    def _tell_settings(self):
+        """A changed phaser level or torpedo type: the host rules damage and
+        reloading by what it was last told."""
+        session = self.world.client.session
+        level, ammo = self._settings()
+        if level and self._level and level[1] != self._level[1]:
+            number = self._parts.get(level[0].GetName())
+            if number:
+                session.send(msg.phaser_level(
+                    self.world.own_id, self.world.own_id + number, level[1]))
+        if ammo and self._ammo and ammo[1] != self._ammo[1]:
+            number = self._parts.get(ammo[0].GetName())
+            if number:
+                session.send(msg.torpedo_type(
+                    self.world.own_id + number, ammo[1]))
+        self._level, self._ammo = level, ammo
 
     # -- ours -----------------------------------------------------------------
 
@@ -75,7 +102,9 @@ class Weapons:
         return 0
 
     def tell(self):
-        """Once a tick: what we have started or stopped holding."""
+        """Once a tick: what we have started or stopped holding, and what we
+        have set."""
+        self._tell_settings()
         session = self.world.client.session
         target_now = self._wire_id_of(self.world.player_ship.GetTarget())
         self._stop_on_new_target(target_now)

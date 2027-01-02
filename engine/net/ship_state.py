@@ -99,6 +99,20 @@ def shape(ship):
             for prop, children in system_list(ship_properties(ship))]
 
 
+def power_settings(ship, subsystems) -> dict:
+    """{system's place: setting byte} of the systems that have a power slider.
+    A byte is the setting over 125%: 204 is 100%, 255 is 125%."""
+    out = {}
+    for place, (kind, name, _) in enumerate(shape(ship)):
+        system = subsystems.get(name)
+        if kind in ("hull", "power") or not hasattr(system,
+                                                    "GetPowerPercentageWanted"):
+            continue
+        share = system.GetPowerPercentageWanted() / 1.25
+        out[place] = max(0, min(255, int(share * 255 + 0.5)))
+    return out
+
+
 def fresh_systems(ship) -> bytes:
     """The block for a ship that has just been made: everything whole, sliders
     at 100%, cloak off, first torpedo kind, phasers on their normal setting."""

@@ -69,6 +69,7 @@ class World:
         self.ships = {}             # host object id -> engine ship
         self.own_id = 0
         self._sent = self._whole_sent = float("-inf")
+        self._sliders_of, self._sliders = None, {}  # ship, sliders as told
         self._host_clock = None     # host game time minus our clock
         self._whole = None
         player_ship.SetHurtable(0)
@@ -176,19 +177,32 @@ class World:
             self.set.GetName(), seat=seat, player=self.client.player,
             systems=ship_state.fresh_systems(self.player_ship))))
 
+    def _moved_sliders(self) -> list:
+        """The power sliders the host has not been told of, three at most in
+        one update. A new ship's are all news."""
+        if self._sliders_of != self.own_id:
+            self._sliders_of, self._sliders = self.own_id, {}
+        have = health.subsystems(self.player_ship)
+        now = ship_state.power_settings(self.player_ship, have)
+        moved = [(place, byte) for place, byte in now.items()
+                 if self._sliders.get(place) != byte][:3]
+        self._sliders.update(moved)
+        return moved
+
     def _tell(self, now, game_time):
         if now - self._sent < SEND_S:
             return
         self._sent = now
         position, forward, up, speed = self._pose()
+        power = self._moved_sliders()
         if now - self._whole_sent >= WHOLE_S or self._whole is None:
             self._whole_sent, self._whole = now, position
             update = msg.state(self.own_id, game_time, forward, up, speed,
-                               position=position)
+                               position=position, power=power)
         else:
             offset = tuple(a - b for a, b in zip(position, self._whole))
             update = msg.state(self.own_id, game_time, forward, up, speed,
-                               offset=offset)
+                               offset=offset, power=power)
         self.client.session.send(update, reliable=False)
 
     # -- the tick ---------------------------------------------------------------
