@@ -65,3 +65,10 @@ def test_a_line_that_takes_no_answer_back_does_not_end_the_game():
     assert not session._pending         # given up after six minutes
     session.leave()
     assert line.sent[-1][1][0] == 0x05 and session.state == "closed"
+
+
+def test_with_nothing_to_say_it_speaks_every_five_seconds():
+    session, line, now = _connected()
+    _run(session, line, now, 20)
+    assert [at for at, m in line.sent] == [105.0, 110.0, 115.0, 120.0]
+    assert {m for _, m in line.sent} == {b"\x02"}
