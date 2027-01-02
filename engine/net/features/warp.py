@@ -15,6 +15,11 @@ Where a warp comes out is the warper's game's to draw, as the original's does
 in a match (WarpSequence.py): each coordinate within 100 of the middle, drawn
 again until the place is empty, whatever the region's own arrival point says.
 
+A planet or a sun in the way: the original's helm looks 4000 units along the
+warp line and turns away before it warps, and from inside a sun's glow it does
+not warp at all (AI/PlainAI/Warp.py; recorded games). The same here: another
+line, or no warp.
+
 0x10: [10][class 0x812A][event 0x8000EC][source 0][ship][len u8]
       [region module][x f32][y f32][z f32][warp time f32]
 0x1F: [1F][ship][len i32][region name, its end counted][00]
@@ -38,6 +43,11 @@ HOST_BESIDES_S = 3.55
 # in the region before we are there.
 LATE_S = 1.0
 DASH_FLIGHT_S = 10.0        # the engine's in-system flight, about
+
+LOOK_AHEAD = 4000.0         # how far the helm looks along the line (Warp.py)
+# The original counts a sun's glow as part of its size (openbc-server's map
+# data, compared with the running original).
+GLOW, SHELL = 125.0, 1.0101633
 
 # How long another's ship stays in view after its warp begins. The original's
 # warper says so at the button, stands about a second, then streaks about 1000
@@ -140,6 +150,7 @@ def started(world, mission):
     _drawn.clear()
     _watch_restarts(world.client)
     _fly_at_match_pace()
+    _mind_the_way()
     _no_shuttles()
     _offer_courses(world)
 
@@ -150,6 +161,7 @@ def stopped():
     _drawn.clear()
     _leaving.clear()
     _fly_at_our_own_pace()
+    _mind_no_more()
     _shuttles_again()
 
 
@@ -173,6 +185,95 @@ def _fly_at_our_own_pace():
     for name, value in _own_pace.items():
         setattr(warp, name, value)
     _own_pace.clear()
+
+
+# -- the way out -------------------------------------------------------------
+
+_own_way = {}           # what we stand in front of, to put back
+
+
+def _in_the_way(pShip):
+    """[(centre, reach)] of the planets and suns around pShip: reach is how
+    close its centre may come to theirs."""
+    import App
+    pSet = pShip.GetContainingSet()
+    out = []
+    for body in pSet.GetClassObjectList(App.CT_PLANET) if pSet else ():
+        size = body.GetRadius()
+        if body.IsTypeOf(App.CT_SUN):
+            size = (size + (body.GetAtmosphereRadius() or GLOW)) * SHELL
+        out.append((_xyz(body.GetWorldLocation()), size + pShip.GetRadius()))
+    return out
+
+
+def _inside(pShip) -> bool:
+    here = _xyz(pShip.GetWorldLocation())
+    return any(math.dist(here, at) < reach for at, reach in _in_the_way(pShip))
+
+
+def _clear(here, way, bodies) -> bool:
+    for at, reach in bodies:
+        off = [b - a for a, b in zip(here, at)]
+        along = max(0.0, min(LOOK_AHEAD, sum(a * b for a, b in zip(off, way))))
+        if math.dist(off, [w * along for w in way]) < reach:
+            return False
+    return True
+
+
+def clear_heading(pShip, heading):
+    """heading if nothing is in its way, else one near it that is free, picked
+    as the original's helm picks (a random one leaning to where it was going);
+    None if it finds none."""
+    here, bodies = _xyz(pShip.GetWorldLocation()), _in_the_way(pShip)
+    if _clear(here, heading, bodies):
+        return heading
+    for _ in range(200):
+        while True:
+            way = [random.uniform(-1.0, 1.0) for _ in range(3)]
+            if 0.01 < math.hypot(*way) <= 1.0:
+                break
+        size = math.hypot(*way)
+        way = [1.5 * w / size + h for w, h in zip(way, heading)]
+        size = math.hypot(*way)
+        if size > 0.01:
+            way = tuple(w / size for w in way)
+            if _clear(here, way, bodies):
+                return way
+    return None
+
+
+def _mind_the_way():
+    from engine.appc import dash, warp, warp_button
+    if _own_way:
+        return
+    heading_of = _own_way["heading"] = warp._warp_heading
+    engage = _own_way["engage"] = warp_button.engage
+
+    def heading(source, destination):
+        way = heading_of(source, destination)
+        if _ship is None or _ship.GetContainingSet() is None:
+            return way
+        return clear_heading(_ship, way) or way
+
+    def unless_in_a_glow(button):
+        course = button.GetDestination() if button else None
+        if course and not warp_button._heading_press and _ship is not None \
+                and not warp_button.is_warp_active(_ship) and _inside(_ship) \
+                and not dash.is_same_system_dash(
+                    _ship, course, button.get_mission_name(),
+                    button.get_episode_name()):
+            _log.info("no warp from inside a sun's glow")
+            return
+        engage(button)
+
+    warp._warp_heading, warp_button.engage = heading, unless_in_a_glow
+
+
+def _mind_no_more():
+    from engine.appc import warp, warp_button
+    if _own_way:
+        warp._warp_heading = _own_way.pop("heading")
+        warp_button.engage = _own_way.pop("engage")
 
 
 # Starbase 12's shuttles are traffic each game runs for itself: in a match every
