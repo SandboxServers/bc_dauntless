@@ -13,7 +13,7 @@ import App
 
 from engine.appc import projectiles
 from engine.appc.weapon_subsystems import _emitter_world_direction
-from engine.net import messages as msg, ship_state
+from engine.net import aim_points, messages as msg, ship_state
 
 _HELD = ("GetPhaserSystem", "GetTractorBeamSystem")
 _SHOOTING = ("GetTorpedoSystem", "GetPulseWeaponSystem")
@@ -161,7 +161,12 @@ class Weapons:
         radius = _RADIUS.get(script) or target.GetRadius()
         if offset is None or radius <= 0.0:
             return (0.0, 0.0, 0.0)
-        return (offset.x / radius, offset.y / radius, offset.z / radius)
+        point = (offset.x, offset.y, offset.z)
+        for place, aimed in aim_points.POINTS.get(script, ()):
+            if math.dist(point, place) < 0.002:     # this part is locked
+                point = aimed
+                break
+        return tuple(c / radius for c in point)
 
     def _burning(self, host_id):
         """A lost ship the host still counts and we still see."""

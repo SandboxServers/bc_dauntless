@@ -15,6 +15,8 @@ from engine.net import health, messages as msg, weapons
 DT = 1.0 / 60.0
 SENSOR_ARRAY = bytes.fromhex("00733429")
 MIDDLE = bytes(4)
+# Parts the original does not aim at where they are, as it sent them.
+WARP_CORE, PORT_WARP = bytes.fromhex("007f0031"), bytes.fromhex("a7a70023")
 
 
 class _Session:
@@ -93,3 +95,16 @@ def test_a_torpedo_is_told_with_the_part_aimed_at(match):
         host_loop._combat_tick_boundary()
 
     assert set(_aims(sent, msg.TORPEDO)) == {SENSOR_ARRAY}
+
+
+@pytest.mark.parametrize("name, sent_by_the_original",
+                         [("Warp Core", WARP_CORE), ("Port Warp", PORT_WARP)])
+def test_a_part_hit_elsewhere_than_it_stands_is_aimed_at_as_the_original(
+        match, name, sent_by_the_original):
+    ship, other, sent = match
+    _lock(ship, other, name)
+    ship.GetPhaserSystem().StartFiring(other, ship.GetTargetOffsetTG())
+    weapons.active.tell()
+    weapons.active.tell()
+    assert _aims(sent, msg.START_FIRING) == [sent_by_the_original]
+
