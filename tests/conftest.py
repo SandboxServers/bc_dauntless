@@ -1161,6 +1161,14 @@ def _reset_leakable_engine_globals_body():
     from engine.core import gc_freeze as _gc_freeze
     _gc_freeze.disarm()
     _gc_freeze.thaw()
+    # The multiplayer screens (engine/net/features/screens.py): register() keeps
+    # its panels for the life of the program. Left from a test that called it or
+    # run(), the ship choice panel opens at a later match test's loss and waits
+    # for a click nobody makes.
+    _screens = sys.modules.get("engine.net.features.screens")
+    if _screens is not None:
+        _screens._choice = _screens._menu = _screens._controller = None
+        _screens._before, _screens._asks = None, False
     # The live CEF view (engine/ui/ui_scale.py) is published by run(); a
     # test that boots it must not leave its dsf to a later panel test.
     from engine.ui import ui_scale as _ui_scale

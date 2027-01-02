@@ -15,8 +15,10 @@ from types import SimpleNamespace
 
 import pytest
 
+import App
+from engine.appc import ship_death
 from engine.net import mission
-from engine.net.features import screens
+from engine.net.features import match_flow, screens
 from engine.ui.pause_menu import default_pause_menu
 
 SERVER_DIR = os.environ.get("DAUNTLESS_TEST_SERVER_DIR", "")
@@ -71,7 +73,8 @@ def server(tmp_path):
     proc = subprocess.Popen(
         [binary, "-p", str(PORT), "--bind", "127.0.0.1", "--no-master",
          "--no-lan", "--manifest", "manifests/vanilla-1.1.json",
-         "--data", "data/vanilla-1.1", "--log-file", str(log)],
+         "--data", "data/vanilla-1.1", "--log-file", str(log),
+         "-m", "Multiplayer.Episode.Mission1.Mission1"],
         cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.0)
     assert proc.poll() is None, "server did not start"
@@ -87,7 +90,7 @@ def test_disconnect_says_goodbye_and_goes_back(server, monkeypatch):
     _hl, controller = _fresh_quickbattle_loader(monkeypatch)
     controller.session = controller.loader.load_quickbattle()
     panels = []
-    join, _choice = screens.register(
+    join, choice = screens.register(
         SimpleNamespace(register=panels.append), controller,
         SimpleNamespace(close=lambda: None))
     menu = _menu()
@@ -109,5 +112,37 @@ def test_disconnect_says_goodbye_and_goes_back(server, monkeypatch):
         while "graceful disconnect" not in server.read_text(errors="replace"):
             assert time.monotonic() < end, "the server heard no goodbye"
             time.sleep(0.1)
+
+        # A second match in the same run of the game: die, be scored, fly again.
+        join._on_joined(mission.join("127.0.0.1:%d" % PORT, "Leaver"),
+                        "Galaxy")
+        controller._drain_pending_swap()
+        match = mission._world
+        client = match.client
+
+        def until(done, seconds=60):
+            end = time.monotonic() + seconds
+            while not done():
+                assert time.monotonic() < end, "timed out"
+                mission.tick()
+                ship_death.advance(0.01)
+                time.sleep(0.01)
+
+        until(lambda: match.own_id)
+        first = match.own_id
+        settle = time.monotonic() + 1.0
+        until(lambda: time.monotonic() > settle)
+        key = App.TGEvent_Create()
+        key.SetEventType(App.ET_INPUT_SELF_DESTRUCT)
+        key.SetDestination(
+            App.TacticalControlWindow_GetTacticalControlWindow())
+        App.g_kEventManager.AddEvent(key)
+        scores = match_flow.state(client).scores
+        until(lambda: client.player in scores
+              and scores[client.player].deaths == 1)
+        until(choice.is_open)
+        choice.dispatch_event("ship:Galaxy")
+        until(lambda: match.own_id != first)
+        assert match.player_ship is not None and mission.running()
     finally:
         mission.shutdown()
