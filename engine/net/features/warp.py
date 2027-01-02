@@ -3,8 +3,9 @@
 
 Our own ship: the engine flies the warp as it does anywhere (tunnel or dash).
 Once the ship has left at warp the host is told where to and for how long
-(0x10); any other change of region is told the same way, with no time, so the
-host's idea of where we are cannot stay wrong.
+(0x10), also where that is the region we are in, as the original's game does.
+Any other change of region is told the same way, with no time, so the host's
+idea of where we are cannot stay wrong.
 
 The others: a ship that warps is seen to fly off for a few seconds, as its
 updates tell, and is then out of sight until 0x1F (the host's, when the warp is
@@ -47,11 +48,13 @@ from engine.net.codec import CodecError, Reader, Writer
 
 START_WARP, ENTER_SET = 0x10, 0x1F
 
+# The warp time the original's game tells for a warp (recorded games).
+WARP_TIME_S = 5.0
 # The host lets a ship out of warp this long after the warp time it was told
 # (openbc-server, as measured of the original's).
 HOST_BESIDES_S = 3.55
-# Late is harmless (our positions place us); early would have the host put us
-# in the region before we are there.
+# For a dash, which the original has none of. Late is harmless (our positions
+# place us); early would have the host put us in the region before we are there.
 LATE_S = 1.0
 DASH_FLIGHT_S = 10.0        # the engine's in-system flight, about
 
@@ -152,12 +155,13 @@ MESSAGES = {START_WARP: _read_warp, ENTER_SET: _read_arrival}
 
 _ship = None            # our ship, as last looked at
 _believed = ""          # the region the host has us in
+_told = None            # the warp of ours the host has been told of
 _menus = None           # the map the course menus were built for
 
 
 def started(world, mission):
-    global _ship, _believed, _menus, _aimed
-    _ship, _believed, _menus, _aimed = None, "", None, None
+    global _ship, _believed, _menus, _aimed, _told
+    _ship, _believed, _menus, _aimed, _told = None, "", None, None, None
     _leaving.clear()
     _drawn.clear()
     _watch_restarts(world.client)
@@ -168,8 +172,8 @@ def started(world, mission):
 
 
 def stopped():
-    global _ship, _believed, _menus, _aimed
-    _ship, _believed, _menus, _aimed = None, "", None, None
+    global _ship, _believed, _menus, _aimed, _told
+    _ship, _believed, _menus, _aimed, _told = None, "", None, None, None
     _drawn.clear()
     _leaving.clear()
     _fly_at_our_own_pace()
@@ -181,7 +185,8 @@ def stopped():
 # original's games are out of warp 8.6 s after going in, wherever they go (204
 # warps on openbc-server), which is a tunnel of 5 s. Dauntless's own, longer
 # ones left a player in it for half a minute while the others flew.
-MATCH_PACE = {"_T_MIN": 5.0, "_T_MAX": 5.0, "_T_BASE": 5.0, "_K": 0.0}
+MATCH_PACE = {"_T_MIN": WARP_TIME_S, "_T_MAX": WARP_TIME_S,
+              "_T_BASE": WARP_TIME_S, "_K": 0.0}
 _own_pace = {}
 
 
@@ -616,8 +621,8 @@ def _sequence(pShip):
 
 
 def _departure(player):
-    """(region name, module, arrival point, seconds still to fly) once our ship
-    has left at warp for another region, else None."""
+    """(region name, module, arrival point, warp time to tell) once our ship
+    has left at warp for a region, else None."""
     from engine.appc import warp_state
     from engine.appc.subsystems import WarpEngineSubsystem
     dash = player.__dict__.get("_dash")
@@ -628,7 +633,8 @@ def _departure(player):
                 or warp_state.get_state(player) != WarpEngineSubsystem.WES_WARPING:
             return None
         return (dest.GetName(), dest.GetRegionModule(),
-                _xyz(mark.GetWorldLocation()), DASH_FLIGHT_S)
+                _xyz(mark.GetWorldLocation()),
+                DASH_FLIGHT_S + LATE_S - HOST_BESIDES_S)
 
     seq = _sequence(player)
     if seq is None or _set_name(player) != TRANSIT:
@@ -637,7 +643,6 @@ def _departure(player):
     module = seq.GetDestination()
     if not module:
         return None
-    from engine import warp_vfx
     from engine.systems import arrival_points
     point, name = (0.0, 0.0, 0.0), module.rsplit(".", 1)[-1]
     if dest is not None:
@@ -645,9 +650,7 @@ def _departure(player):
             arrival_points.placement_in(dest, seq.GetPlacementName()))
         if mark is not None:
             point = _xyz(mark.GetWorldLocation())
-    vfx = warp_vfx.get()
-    seconds = getattr(vfx, "_t_transit", 0.0) if vfx.is_active() else 0.0
-    return name, module, point, seconds
+    return name, module, point, WARP_TIME_S
 
 
 def _xyz(v):
@@ -690,21 +693,23 @@ def _aim(world):
 
 
 def _tell_host(world, module, point, seconds):
-    wait = min(60.0, max(0.0, seconds + LATE_S - HOST_BESIDES_S)) if seconds else 0.0
-    world.client.session.send(start_warp(world.own_id, module, point, wait))
+    world.client.session.send(start_warp(world.own_id, module, point, seconds))
 
 
 def _own(world):
-    global _believed
+    global _believed, _told
     from engine.appc import dash
     player = world.player_ship
     here = _set_name(player)
     leaving = _departure(player)
     if leaving is not None:
         name, module, point, seconds = leaving
-        if name != _believed:
+        # A warp sequence is told once, wherever it goes. A dash is the
+        # engine's own way of flying: told only where it changes region.
+        warping = _sequence(player)
+        if warping is not _told if warping is not None else name != _believed:
             _tell_host(world, module, point, seconds)
-            _believed = name
+            _believed, _told = name, warping
         return
     # Between places, or on the way to leaving: nothing to tell yet.
     if not here or here == TRANSIT or here == _believed \
