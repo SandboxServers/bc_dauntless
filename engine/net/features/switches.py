@@ -1,5 +1,6 @@
 # Written from OpenBC (GPL-3.0-or-later): its event message and power docs, its server code
-"""Systems switched on and off in a match, told to the host.
+"""Systems switched on and off in a match, told to the host; and what the
+others have set, put on their ships.
 
 The alert level takes the shields and beams down and up again, and a power
 slider at nothing switches a system off. The host takes a new ship to have
@@ -10,12 +11,17 @@ everything on, and goes on letting a lowered shield absorb until it is told:
 The system is named by our ship's id plus its part number. Recorded original
 clients say nothing of the torpedo system at an alert level, so neither do we.
 A cloak is told by the ship updates (cloak.py).
+
+Another player's choice of torpedo is passed on by the host:
+
+    [1B][class][event][tube system][tube system][place in its ammunition u8]
 """
 
 from engine.net import health, ship_state, weapons
-from engine.net.codec import Writer
+from engine.net.codec import Reader, Writer
 
 OPCODE = 0x0A
+TORPEDO_TYPE = 0x1B
 EVENT_CLASS, EVENT_CODE = 0x104, 0x8000DD
 
 _NEVER_TOLD = ("hull", "power", "torpedo", "cloak")
@@ -28,6 +34,41 @@ _told = {}                  # name -> on, as the host has it
 def switch(system_id: int, on: bool) -> bytes:
     return Writer().u8(OPCODE).i32(EVENT_CLASS).i32(EVENT_CODE).i32(0) \
         .i32(system_id).u8(int(on)).bytes()
+
+
+def _torpedo_type(client, m: bytes):
+    r = Reader(m[9:])
+    r.i32()
+    client.events.append(("torpedo type", r.i32(), r.u8()))
+
+
+def _part(ship, number):
+    """The subsystem of a ship with that part number, or None."""
+    for name, n in weapons.part_numbers(ship).items():
+        if n == number:
+            return health.subsystems(ship).get(name)
+    return None
+
+
+def _named(world, system_id):
+    """Another's (ship, subsystem) that a wire id names, or None."""
+    for object_id, ship in world.ships.items():
+        if 0 < system_id - object_id < 0x100:
+            part = _part(ship, system_id - object_id)
+            return None if part is None else (ship, part)
+    return None
+
+
+def _load(world, event):
+    """Their tubes are reloaded at once: when to shoot is their own say."""
+    _, system_id, slot = event
+    found = _named(world, system_id)
+    if found is not None and hasattr(found[1], "SetAmmoType"):
+        found[1].SetAmmoType(slot, 0)
+
+
+MESSAGES = {TORPEDO_TYPE: _torpedo_type}
+EVENTS = {"torpedo type": _load}
 
 
 def watch(world, now):
