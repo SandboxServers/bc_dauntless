@@ -5,7 +5,6 @@ The host decides damage, health and score. Nothing here applies a hit: ships
 of a match are not hurtable locally. Call tick() once per game tick.
 """
 
-import logging
 import math
 import sys
 
@@ -20,8 +19,6 @@ WHOLE_S = 1.0               # with a whole position once a second
 BACK_AFTER_S = 0.1          # past the end of the burning, as recorded games have it
 NUMBER_STEP = 0x80          # a next ship's id, past the parts of the last
 STARBASE = 30               # the Fed Starbase's class in a create message
-
-_log = logging.getLogger(__name__)
 
 
 def _xyz(v):
@@ -133,16 +130,16 @@ class World:
         self._place(pShip, told)
 
     def _set_of(self, told):
-        """The set of the region a ship is said to be in ("": between places).
-        Put in ours first, one warping out as we join would be seen there."""
+        """The set of the region a ship is said to be in, else the one for
+        between places: put in ours, one warping out as we join would be seen
+        there. A region not loaded yet is left to warp.py, which loads it as
+        it must (a station's script would make a station of its own) and
+        moves the ship there."""
         if told.system == self.set.GetName():
             return self.set
         from engine.net.features import warp
-        try:
-            return warp._region(told.system)
-        except Exception:
-            _log.exception("no region %r", told.system)
-            return self.set
+        there = App.g_kSetManager.GetSet(told.system) if told.system else None
+        return there or warp._region("")
 
     def _damaged(self, pShip, block):
         """The damage a ship already has when we first hear of it."""
