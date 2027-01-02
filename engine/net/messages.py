@@ -68,8 +68,11 @@ def ready() -> bytes:
     return bytes([READY, 0x20]) + CLIENT_MARK
 
 
+SEAT_IDS = 0x40000          # the ids of one seat's ships and objects
+
+
 def first_ship_id(seat: int) -> int:
-    return 0x3FFFFFFF + seat * 0x40000
+    return 0x3FFFFFFF + seat * SEAT_IDS
 
 
 def chat(player: int, text: str, team: bool = False) -> bytes:

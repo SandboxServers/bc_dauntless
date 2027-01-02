@@ -115,6 +115,9 @@ def new_ship(pSet, script):
         ship_death.forget(old)
         old.SetDead()
     ship = MissionLib.CreatePlayerShip(script, pSet, "Player", "")
+    # That single-player function ends at green alert. The original's
+    # multiplayer scripts leave a new ship at red: shields up, weapons on.
+    ship.SetAlertLevel(App.ShipClass.RED_ALERT)
     _without_plasma(ship)
     return ship
 
