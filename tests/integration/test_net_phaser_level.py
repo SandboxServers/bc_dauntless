@@ -6,7 +6,7 @@ import App
 import loadspacehelper
 
 from engine.appc import weapon_config
-from engine.net import weapons
+from engine.net import messages as msg, mission, weapons, world
 
 OWN = 0x4003FFFF
 
@@ -44,3 +44,33 @@ def test_a_new_ship_starts_on_medium_and_says_nothing(region):
     mine.tell()
     (told,) = [m for m in world.client.session.sent if m[0] == 0x12]
     assert told[-1] == App.PhaserSystem.PP_LOW
+
+
+def test_the_panel_names_the_level_a_match_ship_is_made_on(region,
+                                                          monkeypatch):
+    ship = loadspacehelper.CreateShip("Sovereign", region, "Gamma", "")
+    phasers = ship.GetPhaserSystem()
+    phasers.SetPowerLevel(App.PhaserSystem.PP_MEDIUM)
+    assert weapon_config.read_weapon_config(ship)["phaser_intensity"] == "Full"
+    monkeypatch.setattr(mission, "_world", object())
+
+    def shown():
+        return weapon_config.read_weapon_config(ship)["phaser_intensity"]
+
+    assert shown() == "Medium"
+    weapon_config.toggle_phaser_intensity(ship)
+    assert (shown(), phasers.GetPowerLevel()) == ("Light",
+                                                  App.PhaserSystem.PP_LOW)
+    weapon_config.toggle_phaser_intensity(ship)
+    assert (shown(), phasers.GetPowerLevel()) == ("Full",
+                                                  App.PhaserSystem.PP_HIGH)
+
+
+def test_another_players_new_ship_is_on_medium(region):
+    own = loadspacehelper.CreateShip("Sovereign", region, "Delta", "")
+    told = type("Told", (), {"ships": {}, "events": []})()
+    match = world.World(told, region, own, 5)
+    match._make(msg.ShipCreate(OWN, 5, (10.0, 20.0, 30.0),
+                               (1.0, 0.0, 0.0, 0.0), 0.0, "Kirk", "Phasers"))
+    phasers = match.ships[OWN].GetPhaserSystem()
+    assert phasers.GetPowerLevel() == App.PhaserSystem.PP_MEDIUM
