@@ -72,6 +72,7 @@ class Session:
         self.password = password
         self.state = "idle"         # idle, connecting, connected, closed
         self.reason = ""
+        self._refused = ""          # why, while its packet is still read
         self.player = 0             # player number the host gave
         self.names = {}             # player number -> name, as introduced
         self.gone = set()           # numbers that have left since
@@ -235,6 +236,10 @@ class Session:
                 if self.state == "closed":
                     break
                 self._receive(message, got)
+            # The original host refuses ahead of its connect answer, in one
+            # packet: the goodbye goes once the packet has been read.
+            if self._refused:
+                self.leave(self._refused)
         if self.state == "closed":
             return got
         if self.state == "connecting":
@@ -286,7 +291,8 @@ class Session:
         if kind == T_CONNECT and self.state == "connecting" and body:
             self.player = body[0]
             self.state = "connected"
-            self._queue_identity()
+            if not self._refused:       # the refused only say goodbye
+                self._queue_identity()
         elif kind == T_IDENTITY and len(body) > 5:
             # [player][address:4][name utf-16]
             self.names[body[0]] = body[5:].decode("utf-16-le", "replace") \
@@ -295,7 +301,10 @@ class Session:
         elif kind == T_BOOT and len(body) >= 2:
             if body[1] == self.player or self.state == "connecting":
                 why = BOOT_REASONS.get(body[0], "disconnected")
-                self.leave("refused: " + why)
+                if self.state == "connecting":
+                    self._refused = "refused: " + why
+                else:
+                    self.leave("refused: " + why)
             else:
                 self.gone.add(body[1])
         elif kind == T_DISCONNECT or (kind == T_GOODBYE and body and
