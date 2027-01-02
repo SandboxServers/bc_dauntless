@@ -1,6 +1,7 @@
 # Written from OpenBC (GPL-3.0-or-later): its protocol docs and recorded games
 """What one who joins a match already going is shown: the damage ships have,
-the score list the others have, and nobody in a region they are not in."""
+the score list the others have, nobody in a region they are not in, and a
+starbase with the shields everybody sees."""
 import pytest
 
 import App
@@ -124,3 +125,10 @@ def test_a_ship_elsewhere_is_made_where_it_is(region):
     match = _join(region, _create(5, system="Geble3"))
 
     assert match.ships[OTHER].GetContainingSet().GetName() == "Geble3"
+
+
+def test_a_starbase_has_no_shields_as_at_the_host(region):
+    match = _join(region, _create(30))
+
+    shields = match.ships[OTHER].GetShields()
+    assert [shields.GetMaxShields(f) for f in range(6)] == [0.0] * 6

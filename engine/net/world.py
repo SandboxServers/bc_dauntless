@@ -19,6 +19,7 @@ SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
 BACK_AFTER_S = 0.1          # past the end of the burning, as recorded games have it
 NUMBER_STEP = 0x80          # a next ship's id, past the parts of the last
+STARBASE = 30               # the Fed Starbase's class in a create message
 
 _log = logging.getLogger(__name__)
 
@@ -56,6 +57,17 @@ def load_region(name: str):
             sys.modules[module].Initialize()
         pSet = App.g_kSetManager.GetSet(name)
     return pSet
+
+
+def _no_shields(pShip):
+    """The engine gives the Fed Starbase shields, which the game's hardpoint
+    file does not. The host goes by that file and tells them as empty, which
+    only those near it hear: in a match it has none for anybody."""
+    shields = pShip.GetShields()
+    if shields is not None:
+        for face in range(6):
+            shields.SetMaxShields(face, 0.0)
+            shields.SetCurShields(face, 0.0)
 
 
 class World:
@@ -113,6 +125,8 @@ class World:
         phasers = pShip.GetPhaserSystem()
         if phasers is not None:
             phasers.SetPowerLevel(App.PhaserSystem.PP_MEDIUM)
+        if told.species == STARBASE:
+            _no_shields(pShip)
         self.ships[told.object_id] = pShip
         switches.made(self, told.object_id, pShip, told.systems)
         self._damaged(pShip, told.systems)
