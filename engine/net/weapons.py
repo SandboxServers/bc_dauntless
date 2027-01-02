@@ -29,6 +29,12 @@ _RADIUS = {
     "shuttle": 0.1506,
 }
 
+def aim_radius(ship) -> float:
+    """A ship's radius as the original measures it."""
+    script = ship.GetScript().rsplit(".", 1)[-1].lower()
+    return _RADIUS.get(script) or ship.GetRadius()
+
+
 #: Where the fired events of the engine go while a match is on.
 active = None
 
@@ -158,7 +164,7 @@ class Weapons:
             return (0.0, 0.0, 0.0)
         offset = ship.GetTargetOffsetTG()
         script = target.GetScript().rsplit(".", 1)[-1].lower()
-        radius = _RADIUS.get(script) or target.GetRadius()
+        radius = aim_radius(target)
         if offset is None or radius <= 0.0:
             return (0.0, 0.0, 0.0)
         point = (offset.x, offset.y, offset.z)
