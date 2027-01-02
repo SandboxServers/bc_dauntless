@@ -13,6 +13,8 @@ function dauntlessEvent(name) {
 function setPauseMenu(state) {
     const list = document.getElementById('pause-menu-list');
     if (!list) return;
+    const header = document.querySelector('#pause-menu .pause-header');
+    if (header && state && state.title) header.textContent = state.title;
     const items = (state && state.items) || [];
     // -1 (or missing) means "no row keyboard-focused" — rows still
     // light up on :hover but the initial paint shows nothing selected.

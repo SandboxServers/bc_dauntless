@@ -7720,7 +7720,10 @@ class HostController:
         _native_combat.drain()
         assert self.loader is not None, "HostController.loader must be set"
         try:
-            self.session = self.loader.load(name)
+            # Quick Battle is no mission module: it is how the game boots.
+            self.session = (self.loader.load_quickbattle()
+                            if name == "QuickBattle"
+                            else self.loader.load(name))
         except Exception as e:
             import traceback
             print(f"[host] mission swap to {name!r} failed: "
@@ -12493,6 +12496,7 @@ def run(mission_name: Optional[str] = None,
             on_quit_manage_mods=_quit_and_manage_mods,
             on_join_server=join_panel.open,
         )
+        _net_screens.add_to_menu(pause_menu)    # Disconnect, in a match
         # `registry` was created earlier (before the pause menu) so dev panels
         # could register their menu rows ahead of the snapshot; wire its legacy
         # handler now that pause_menu exists.
