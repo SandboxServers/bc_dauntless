@@ -297,6 +297,7 @@ class Session:
             # [player][address:4][name utf-16]
             self.names[body[0]] = body[5:].decode("utf-16-le", "replace") \
                 .split("\0")[0]
+            self.gone.discard(body[0])      # a number used again
         elif kind == T_BOOT and len(body) >= 2:
             if body[1] == self.player or self.state == "connecting":
                 why = BOOT_REASONS.get(body[0], "disconnected")
@@ -311,10 +312,6 @@ class Session:
             self.close("the host closed the connection")
         elif kind == T_GOODBYE and body:
             self.gone.add(body[0])
-        elif kind == T_IDENTITY and len(body) > 5:
-            self.names[body[0]] = body[5:].decode("utf-16-le", "replace") \
-                .split("\0")[0]
-            self.gone.discard(body[0])
 
     def _receive_game(self, m: bytes, got: list):
         flags = m[1] | (m[2] << 8)

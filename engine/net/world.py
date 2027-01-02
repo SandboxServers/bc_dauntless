@@ -106,6 +106,11 @@ class World:
             name = "%s %d" % (told.name, again)
         self.set.AddObjectToSet(pShip, name)
         pShip.SetHurtable(0)
+        # Made on medium, as the original makes it: its player says nothing
+        # of the level until it is changed. The engine's start on high.
+        phasers = pShip.GetPhaserSystem()
+        if phasers is not None:
+            phasers.SetPowerLevel(App.PhaserSystem.PP_MEDIUM)
         self.ships[told.object_id] = pShip
         self._place(pShip, told)
 
