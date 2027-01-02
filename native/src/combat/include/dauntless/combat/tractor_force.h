@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <unordered_set>
 #include <vector>
 
 #include "dauntless/combat/mirror.h"
@@ -85,6 +87,29 @@ struct TractorForceResult {
     int64_t applied = 0;  // firing emitters whose mode was applied
     int64_t skipped = 0;  // tractors / targets the mirror could not name
 };
+
+// A MATCH on somebody's server (engine/net/features/tractor.py, which works
+// out the beam's rule there and moves the ship): what the native beam does
+// differently while `on`. Single player never sets it.
+//   vetoed -- projector rows that may not take or hold a target (the match's
+//             drop rules), so the tractor walk drops them and takes again
+//             once they are left out;
+//   the walk has no ship-centre range gate (the match measures from the
+//   projector) and keeps hold of a destroyed ship;
+//   the direct main-battery draw follows the power setting.
+struct TractorMatch {
+    bool on = false;
+    std::unordered_set<int64_t> vetoed;
+};
+TractorMatch& tractor_match();
+
+// A match's brake on the held ship `ship`, after its motion row: `by` taken
+// off its speed and the way that speed went in this step of `dt` taken back.
+// The law's vector `_motion_vel` keeps its [3], the speed the helm and kernel
+// M trust it against, so the next step starts from the braked vector. False:
+// the ship was at rest (or has no row or transform), nothing written.
+bool tractor_brake(Mirror& m, TransformStore& store, int64_t ship, double by,
+                   double dt);
 
 // One step over `ships` (Object handles in host order; -1 or a stale handle
 // is skipped and counted), `dt` seconds. dt <= 0 does nothing.

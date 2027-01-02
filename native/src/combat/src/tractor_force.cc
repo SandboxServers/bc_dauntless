@@ -232,6 +232,42 @@ void Step::apply(const Body& source, int64_t sys, const Body& target,
 
 }  // namespace
 
+TractorMatch& tractor_match() {
+    static TractorMatch match;
+    return match;
+}
+
+bool tractor_brake(Mirror& m, TransformStore& store, int64_t ship, double by,
+                   double dt) {
+    const ObjectRow* o = ship < 0 ? nullptr : m.object(ship);
+    if (!o || o->_velocity_state == 0 || o->xform_index < 0 || o->xform_gen < 0)
+        return false;
+    const auto xi = static_cast<uint32_t>(o->xform_index);
+    const auto xg = static_cast<uint32_t>(o->xform_gen);
+    if (!store.valid(xi, xg)) return false;
+    const Vec3 v{o->_velocity[0], o->_velocity[1], o->_velocity[2]};
+    const double speed = py_pow(v[0] * v[0] + v[1] * v[1] + v[2] * v[2], 0.5);
+    if (!(speed > 1e-9)) return false;
+    const double keep = speed > by ? (speed - by) / speed : 0.0;
+    const Vec3 slower{v[0] * keep, v[1] * keep, v[2] * keep};
+    std::vector<double> law = o->_motion_vel;
+    const double record = o->_current_speed * keep;
+    const Vec3 p = store.position(xi, xg);
+    store.set_position(xi, xg, p[0] + (slower[0] - v[0]) * dt,
+                       p[1] + (slower[1] - v[1]) * dt,
+                       p[2] + (slower[2] - v[2]) * dt);
+    m.set_fv(ship, Field::_velocity, {slower[0], slower[1], slower[2]});
+    if (law.size() == 4) {
+        law[0] = slower[0];
+        law[1] = slower[1];
+        law[2] = slower[2];
+        m.set_floats(ship, Field::_motion_vel, law);
+    } else {
+        m.set_f(ship, Field::_current_speed, record);
+    }
+    return true;
+}
+
 TractorForceResult tractor_force_step(Mirror& m, TransformStore& store,
                                       const std::vector<int64_t>& ships,
                                       double dt) {

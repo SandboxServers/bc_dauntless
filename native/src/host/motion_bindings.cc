@@ -404,6 +404,27 @@ void install_tractor(py::module_& m) {
               "One tractor force step (motion.tractors) over these Object "
               "handles, or with None the native roster's (every ship of "
               "every set, rocks included: iter_ships' order).");
+        m.def("combat_tractor_brake",
+              [](std::int64_t ship, double by, double dt) {
+                  dauntless::host::store_offmain::require_main("combat_tractor_brake");
+                  return dauntless::combat::tractor_brake(
+                      dauntless::combat::mirror(), dauntless::transform_store(),
+                      ship, by, dt);
+              },
+              py::arg("ship_handle"), py::arg("by"), py::arg("dt"),
+              "A match's brake on one held ship (tractor_force.h tractor_brake); "
+              "False: it was at rest.");
+        m.def("combat_tractor_match",
+              [](const std::optional<std::vector<std::int64_t>>& vetoed) {
+                  dauntless::host::store_offmain::require_main("combat_tractor_match");
+                  auto& match = dauntless::combat::tractor_match();
+                  match.on = vetoed.has_value();
+                  match.vetoed.clear();
+                  if (vetoed) match.vetoed.insert(vetoed->begin(), vetoed->end());
+              },
+              py::arg("vetoed").none(true),
+              "A match is on, with these projector rows barred from taking or "
+              "holding a target; None: no match (tractor_force.h TractorMatch).");
 }
 
 }  // namespace motion_bindings
