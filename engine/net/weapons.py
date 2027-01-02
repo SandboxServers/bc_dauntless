@@ -11,6 +11,7 @@ import math
 
 import App
 
+from engine.appc import projectiles
 from engine.appc.weapon_subsystems import _emitter_world_direction
 from engine.net import messages as msg, ship_state
 
@@ -62,6 +63,32 @@ def _each(ship, getters):
         if system is not None:
             yield system, [system.GetChildSubsystem(i)
                            for i in range(system.GetNumChildSubsystems())]
+
+
+def _launch(tube, target):
+    """A torpedo its owner has already launched: our copy of the tube launches
+    it too. Our own loading, firing gaps and aiming cone do not get a say, as
+    lag would turn each against it."""
+    import _dauntless_host as host
+    if tube.GetNumReady() < 1:
+        tube.SetNumReady(1)
+    # No wait since the last shot of this tube, or of any (half a second).
+    host.subsystem_set_members(tube, _last_fire_time=-1000.0)
+    host.subsystem_set_members(tube.GetParentSubsystem(),
+                               _last_system_fire_time=-1000.0)
+    before = {t.GetObjID() for t in projectiles._active}
+
+    def launched():
+        return [t for t in projectiles._active if t.GetObjID() not in before]
+
+    if target is not None:
+        tube.Fire(target)
+        if launched():
+            return
+    tube.FireDumb()                 # no cone; given its target afterwards
+    if target is not None:
+        for torpedo in launched():
+            host.torpedo_set_members(torpedo, _target_ship=target)
 
 
 def _unit(v):
@@ -282,5 +309,7 @@ class Weapons:
         if fire.opcode == msg.START_FIRING and target is not None:
             ship.SetTarget(target.GetName())
             system.StartFiring(target)
+        elif emitter is not None and fire.opcode == msg.TORPEDO:
+            _launch(emitter, target)
         elif emitter is not None:
             emitter.Fire(target) if target is not None else emitter.FireDumb()

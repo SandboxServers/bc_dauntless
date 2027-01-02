@@ -54,3 +54,14 @@ def test_the_goodbye_and_the_acknowledgements(reason, words):
         bytes([1, n, 0]) for n in range(4)]
     (goodbye,) = [m for m in sent if m[0] != 0x01]
     assert goodbye == _low(0x05, 1, b"\x04\x7f\0\0\x01")
+
+
+def test_a_wrong_password_comes_without_a_connect_answer():
+    session, sent = _refused_by(
+        bytes([1, 0, 0, 2]),                    # our connect, heard
+        _low(0x04, 0, bytes([2, 0xFF])))        # refused, as nobody
+
+    assert (session.state, session.reason) == ("closed",
+                                               "refused: wrong password")
+    assert sorted(sent) == [bytes([1, 0, 0, 2]),
+                            _low(0x05, 1, b"\xff\x7f\0\0\x01")]

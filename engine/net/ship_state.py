@@ -8,7 +8,7 @@ emitters, tubes, beams or engines under it.
 """
 
 from engine.appc import properties as p
-from engine.net.codec import Writer
+from engine.net.codec import CodecError, Reader, Writer
 
 _CHILDREN = (p.PhaserProperty, p.PulseWeaponProperty, p.TorpedoTubeProperty,
              p.EngineProperty)          # tractor beams are phasers by class
@@ -121,6 +121,33 @@ def power_settings(ship, subsystems) -> dict:
             continue
         share = wanted / 1.25
         out[place] = max(0, min(255, int(share * 255 + 0.5)))
+    return out
+
+
+def read_systems(ship_shape, block: bytes) -> list:
+    """[(kind, name, on, setting)] of a create message's systems block.
+    ship_shape: shape(ship). setting: the phaser level, the torpedo slot or
+    the tractor mode, None for the rest. A system that is off tells its slider
+    as a negative."""
+    r = Reader(block)
+    out = []
+    for kind, name, children in ship_shape:
+        r.raw(1 + len(children))            # condition
+        on, setting = True, None
+        if kind == "power":
+            r.raw(2)                        # batteries
+        elif kind != "hull":
+            on = r.u8() < 128
+        if kind == "shield":
+            r.raw(6)
+        elif kind in ("torpedo", "phaser", "tractor"):
+            r.bit()
+            setting = r.u8()
+        elif kind in ("pulse", "cloak"):
+            r.bit()
+        out.append((kind, name, on, setting))
+    if r.left():
+        raise CodecError("a systems block of some other ship")
     return out
 
 
