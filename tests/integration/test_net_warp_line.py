@@ -64,6 +64,15 @@ def test_no_warp_from_inside_the_glow(game):
     assert match.player_ship.GetWarpEngineSubsystem().GetWarpSequence() is None
 
 
+def test_a_warp_comes_out_clear_of_the_glow(game):
+    match, _ = _on_multi7(game, (-400.0, 0.0, 0.0))
+    pSet = match.player_ship.GetContainingSet()
+    for _ in range(20):
+        net_warp._draw_exit(pSet, "Player Start", match.player_ship)
+        at = pSet.GetObject("Player Start").GetWorldLocation()
+        assert math.dist((at.x, at.y, at.z), SUN) > 833.0 + match.player_ship.GetRadius()
+
+
 def test_leaving_the_match_puts_our_own_warp_back(game):
     own = warp._warp_heading, warp_button.engage
     _on_multi7(game, (0.0, 0.0, 0.0))

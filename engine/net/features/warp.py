@@ -14,11 +14,22 @@ it is in, so one somewhere else is not shown and cannot be targeted.
 Where a warp comes out is the warper's game's to draw, as the original's does
 in a match (WarpSequence.py): each coordinate within 100 of the middle, drawn
 again until the place is empty, whatever the region's own arrival point says.
+A sun counts with its glow, as on the warp line.
 
 A planet or a sun in the way: the original's helm looks 4000 units along the
 warp line and turns away before it warps, and from inside a sun's glow it does
 not warp at all (AI/PlainAI/Warp.py; recorded games). The same here: another
 line, or no warp.
+
+Ships, a station and asteroids among them, and nebulae are in the way too, as
+the original's helm counts them (MissionLib.GrabWarpObstaclesFromSet). One
+whose sphere we are already inside (a starbase's reaches past where ships
+arrive) counts only if the line meets its model.
+
+A station has the original's size here, for the line and for where a warp comes
+out. The engine takes the corners of the box around the model (296 for
+Starbase 12, not 181): no place about it then counts as empty, and a ship came
+out wherever the last try fell, in the hull too.
 
 0x10: [10][class 0x812A][event 0x8000EC][source 0][ship][len u8]
       [region module][x f32][y f32][z f32][warp time f32]
@@ -31,7 +42,7 @@ import math
 import random
 
 from engine.net import messages as msg
-from engine.net.features import docking, host_file
+from engine.net.features import docking, host_file, maps
 from engine.net.codec import CodecError, Reader, Writer
 
 START_WARP, ENTER_SET = 0x10, 0x1F
@@ -45,9 +56,6 @@ LATE_S = 1.0
 DASH_FLIGHT_S = 10.0        # the engine's in-system flight, about
 
 LOOK_AHEAD = 4000.0         # how far the helm looks along the line (Warp.py)
-# The original counts a sun's glow as part of its size (openbc-server's map
-# data, compared with the running original).
-GLOW, SHELL = 125.0, 1.0101633
 
 # How long another's ship stays in view after its warp begins. The original's
 # warper says so at the button, stands about a second, then streaks about 1000
@@ -61,7 +69,11 @@ REGIONS = {"Albirea": ("Albirea1", "Albirea2", "Albirea3"),
            "Poseidon": ("Poseidon1", "Poseidon2")}
 ARRIVAL = "Player Start"
 EXIT_RANGE = 100            # units either side of the middle
-EXIT_TRIES = 50             # then take what we have
+# The original draws until the place is empty; by Multi7's sun one in 30 is,
+# for a large ship. Then take what we have.
+EXIT_TRIES = 5000
+# The original's size of a station (openbc-server's ship data, off the game).
+STATION_SIZES = {"ships.FedStarbase": 181.0623}
 
 # A host with the single-player systems numbers its map's system 0 to players
 # who kept its file, which then loads these: (folder, menu module, first region).
@@ -199,10 +211,8 @@ def _in_the_way(pShip):
     pSet = pShip.GetContainingSet()
     out = []
     for body in pSet.GetClassObjectList(App.CT_PLANET) if pSet else ():
-        size = body.GetRadius()
-        if body.IsTypeOf(App.CT_SUN):
-            size = (size + (body.GetAtmosphereRadius() or GLOW)) * SHELL
-        out.append((_xyz(body.GetWorldLocation()), size + pShip.GetRadius()))
+        out.append((_xyz(body.GetWorldLocation()),
+                    _size(body) + pShip.GetRadius()))
     return out
 
 
@@ -211,11 +221,71 @@ def _inside(pShip) -> bool:
     return any(math.dist(here, at) < reach for at, reach in _in_the_way(pShip))
 
 
-def _clear(here, way, bodies) -> bool:
-    for at, reach in bodies:
+def _nebulae(pShip):
+    """[(centre, radius)] of the spheres of the nebulae around pShip."""
+    import App
+    pSet = pShip.GetContainingSet()
+    out = []
+    for thing in pSet.GetClassObjectList(App.CT_NEBULA) if pSet else ():
+        nebula = App.MetaNebula_Cast(thing)
+        for x, y, z, radius in nebula.GetNebulaSpheres() if nebula else ():
+            out.append(((x, y, z), radius))
+    return out
+
+
+def _ships(pShip):
+    """[(ship, centre, reach)] of everything else that is a ship there: other
+    players, a station, asteroids."""
+    import App
+    pSet = pShip.GetContainingSet()
+    return [(other, _xyz(other.GetWorldLocation()),
+             _size(other) + pShip.GetRadius())
+            for other in (pSet.GetClassObjectList(App.CT_SHIP) if pSet else ())
+            if other is not pShip]
+
+
+def _size(thing) -> float:
+    """How large the original takes a ship, a planet or a sun to be."""
+    from engine.appc.planet import Sun
+    if isinstance(thing, Sun):              # its glow is part of it
+        return maps._size_in_the_way(thing)
+    script = getattr(thing, "GetScript", None)
+    return STATION_SIZES.get(script() if script else None) or thing.GetRadius()
+
+
+def _meets(here, way, at, reach) -> bool:
+    off = [b - a for a, b in zip(here, at)]
+    along = max(0.0, min(LOOK_AHEAD, sum(a * b for a, b in zip(off, way))))
+    return math.dist(off, [w * along for w in way]) < reach
+
+
+def _model_in_way(other, here, way) -> bool:
+    """Whether the line itself meets other's model, from either end. The engine
+    can only tell of a drawn one (LineCollides asks a ball); without, no."""
+    from engine.appc import warp_gates
+    hits = warp_gates._ray_collide_hook
+    if hits is None:
+        return False
+    end = tuple(h + w * LOOK_AHEAD for h, w in zip(here, way))
+    return bool(hits(other, here, end) or hits(other, end, here))
+
+
+def _clear(pShip, way) -> bool:
+    """Whether the original's helm would warp along way."""
+    here, mine = _xyz(pShip.GetWorldLocation()), pShip.GetRadius()
+    if any(_meets(here, way, at, reach) for at, reach in _in_the_way(pShip)):
+        return False
+    for at, radius in _nebulae(pShip):
         off = [b - a for a, b in zip(here, at)]
-        along = max(0.0, min(LOOK_AHEAD, sum(a * b for a, b in zip(off, way))))
-        if math.dist(off, [w * along for w in way]) < reach:
+        along = sum(a * b for a, b in zip(off, way))
+        if math.hypot(*off) >= mine and along > 0.0 \
+                and math.dist(off, [w * along for w in way]) < mine + radius:
+            return False
+    for other, at, reach in _ships(pShip):
+        if math.dist(here, at) <= reach:
+            if _model_in_way(other, here, way):
+                return False
+        elif _meets(here, way, at, reach):
             return False
     return True
 
@@ -224,8 +294,7 @@ def clear_heading(pShip, heading):
     """heading if nothing is in its way, else one near it that is free, picked
     as the original's helm picks (a random one leaning to where it was going);
     None if it finds none."""
-    here, bodies = _xyz(pShip.GetWorldLocation()), _in_the_way(pShip)
-    if _clear(here, heading, bodies):
+    if _clear(pShip, heading):
         return heading
     for _ in range(200):
         while True:
@@ -237,7 +306,7 @@ def clear_heading(pShip, heading):
         size = math.hypot(*way)
         if size > 0.01:
             way = tuple(w / size for w in way)
-            if _clear(here, way, bodies):
+            if _clear(pShip, way):
                 return way
     return None
 
@@ -395,7 +464,7 @@ def _empty(pSet, at, radius, mover):
     for kind in (App.CT_SHIP, App.CT_PLANET):
         for other in pSet.GetClassObjectList(kind):
             if other is not mover and math.dist(
-                    at, _xyz(other.GetWorldLocation())) <= radius + other.GetRadius():
+                    at, _xyz(other.GetWorldLocation())) <= radius + _size(other):
                 return False
     return True
 

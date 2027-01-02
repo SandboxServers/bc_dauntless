@@ -9,6 +9,7 @@ emitters, tubes, beams or engines under it.
 
 from engine.appc import properties as p
 from engine.net.codec import CodecError, Reader, Writer
+from engine.net.messages import Health
 
 _CHILDREN = (p.PhaserProperty, p.PulseWeaponProperty, p.TorpedoTubeProperty,
              p.EngineProperty)          # tractor beams are phasers by class
@@ -124,31 +125,48 @@ def power_settings(ship, subsystems) -> dict:
     return out
 
 
-def read_systems(ship_shape, block: bytes) -> list:
-    """[(kind, name, on, setting)] of a create message's systems block.
-    ship_shape: shape(ship). setting: the phaser level, the torpedo slot or
-    the tractor mode, None for the rest. A system that is off tells its slider
-    as a negative."""
+def _systems(ship_shape, block: bytes):
+    """A create message's systems block, one system at a time: (place, kind,
+    name, condition bytes, battery bytes, shield face bytes, on, setting)."""
     r = Reader(block)
-    out = []
-    for kind, name, children in ship_shape:
-        r.raw(1 + len(children))            # condition
-        on, setting = True, None
+    for place, (kind, name, children) in enumerate(ship_shape):
+        condition = r.raw(1 + len(children))
+        on, setting, batteries, shields = True, None, None, None
         if kind == "power":
-            r.raw(2)                        # batteries
+            batteries = r.raw(2)
         elif kind != "hull":
             on = r.u8() < 128
         if kind == "shield":
-            r.raw(6)
+            shields = r.raw(6)
         elif kind in ("torpedo", "phaser", "tractor"):
             r.bit()
             setting = r.u8()
         elif kind in ("pulse", "cloak"):
             r.bit()
-        out.append((kind, name, on, setting))
+        yield place, kind, name, condition, batteries, shields, on, setting
     if r.left():
         raise CodecError("a systems block of some other ship")
-    return out
+
+
+def read_systems(ship_shape, block: bytes) -> list:
+    """[(kind, name, on, setting)] of a create message's systems block.
+    ship_shape: shape(ship). setting: the phaser level, the torpedo slot or
+    the tractor mode, None for the rest. A system that is off tells its slider
+    as a negative."""
+    return [(kind, name, on, setting) for _, kind, name, _, _, _, on, setting
+            in _systems(ship_shape, block)]
+
+
+def read_health(ship_shape, block: bytes) -> list:
+    """The damage a create message tells, as [messages.Health]: conditions,
+    batteries and shield faces."""
+    def shares(raw):
+        return None if raw is None else tuple(b / 255.0 for b in raw)
+
+    return [Health(place, condition[0] / 255.0, list(shares(condition[1:])),
+                   batteries=shares(batteries), shields=shares(shields))
+            for place, _, _, condition, batteries, shields, _, _
+            in _systems(ship_shape, block)]
 
 
 def fresh_systems(ship) -> bytes:
