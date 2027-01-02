@@ -1,6 +1,6 @@
 # Written from OpenBC (GPL-3.0-or-later): its protocol docs and recorded games
-"""What one who joins a match already going is shown: the damage ships have
-and the score list the others have."""
+"""What one who joins a match already going is shown: the damage ships have,
+the score list the others have, and nobody in a region they are not in."""
 import pytest
 
 import App
@@ -9,7 +9,7 @@ import loadspacehelper
 from engine.net import features, messages as msg, ship_state, world
 from engine.net.client import Client
 from engine.net.codec import Writer
-from engine.net.features import match_flow
+from engine.net.features import match_flow, warp as net_warp
 from tests.helpers.fresh_world import _fresh_world
 
 OTHER = 0x4003FFFF
@@ -110,3 +110,17 @@ def test_who_leaves_after_the_end_stays_on_the_results():
     assert _names(client) == [3, 2]
     client._handle(bytes([match_flow.RESTART]))
     assert _names(client) == [2]
+
+
+def test_one_joining_as_a_ship_warps_out_does_not_see_it_here(region):
+    match = _join(region, _create(5, system="Geble3"),
+                  net_warp.start_warp(OTHER, "Systems.Multi1.Multi1",
+                                      (0.0, 0.0, 0.0), 5.0))
+
+    assert match.ships[OTHER].GetContainingSet().GetName() != "Multi1"
+
+
+def test_a_ship_elsewhere_is_made_where_it_is(region):
+    match = _join(region, _create(5, system="Geble3"))
+
+    assert match.ships[OTHER].GetContainingSet().GetName() == "Geble3"
