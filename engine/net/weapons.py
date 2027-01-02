@@ -20,8 +20,16 @@ _SHOOTING = ("GetTorpedoSystem", "GetPulseWeaponSystem")
 active = None
 
 
+def listen(pMission):
+    """Hear our shots. ET_WEAPON_FIRED only: a torpedo launch also posts
+    ET_TORPEDO_FIRED (every shot would be told twice), and so does unloading
+    a tube for another torpedo type, which launches nothing."""
+    App.g_kEventManager.AddBroadcastPythonFuncHandler(
+        App.ET_WEAPON_FIRED, pMission, "engine.net.weapons.on_fired")
+
+
 def on_fired(listener, event):
-    """Broadcast handler for ET_TORPEDO_FIRED and ET_WEAPON_FIRED."""
+    """Broadcast handler for ET_WEAPON_FIRED."""
     if active is not None:
         active.fired(event)
 

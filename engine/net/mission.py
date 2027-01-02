@@ -90,9 +90,7 @@ def Initialize(pMission):
     _world = world.World(client, pSet, new_ship(pSet, script), species,
                          lambda: new_ship(pSet, script))
     weapons.active = _world.weapons
-    for event_type in (App.ET_TORPEDO_FIRED, App.ET_WEAPON_FIRED):
-        App.g_kEventManager.AddBroadcastPythonFuncHandler(
-            event_type, pMission, "engine.net.weapons.on_fired")
+    weapons.listen(pMission)
     features.call("started", _world, pMission)
 
 
