@@ -1,5 +1,6 @@
 # Written from OpenBC (GPL-3.0-or-later): its protocol docs and recorded games
-"""What one who joins a match already going is shown: the damage ships have."""
+"""What one who joins a match already going is shown: the damage ships have
+and the score list the others have."""
 import pytest
 
 import App
@@ -7,6 +8,8 @@ import loadspacehelper
 
 from engine.net import features, messages as msg, ship_state, world
 from engine.net.client import Client
+from engine.net.codec import Writer
+from engine.net.features import match_flow
 from tests.helpers.fresh_world import _fresh_world
 
 OTHER = 0x4003FFFF
@@ -75,3 +78,35 @@ def test_a_damaged_ship_is_damaged_for_one_who_joins(region):
     core = ship.GetPowerSubsystem()
     assert core.GetMainBatteryPower() == pytest.approx(
         0.4 * core.GetMainBatteryLimit())
+
+
+def _score(player, kills, deaths, score):
+    return Writer().u8(match_flow.SCORE).i32(player).i32(kills).i32(deaths) \
+        .i32(score).bytes()
+
+
+def _names(client):
+    return [r["player"] for r in match_flow.rows(client)]
+
+
+def test_the_score_list_has_who_is_there_as_one_who_joins_sees_it():
+    stayed, joined = _Joined(), _Joined()
+    stayed.players, joined.players = {3: "Bravo", 4: "Charlie"}, {3: "Bravo"}
+    for client in (stayed, joined):
+        client._handle(_score(3, 1, 0, 500))
+    stayed._handle(_score(4, 0, 1, 0))
+    stayed.session.gone = {4}
+
+    assert _names(stayed) == _names(joined) == [3, 2]
+
+
+def test_who_leaves_after_the_end_stays_on_the_results():
+    client = _Joined()
+    client.players = {3: "Bravo"}
+    client._handle(_score(3, 1, 0, 500))
+    client._handle(Writer().u8(match_flow.END_GAME).i32(1).bytes())
+    client.session.gone = {3}
+
+    assert _names(client) == [3, 2]
+    client._handle(bytes([match_flow.RESTART]))
+    assert _names(client) == [2]
