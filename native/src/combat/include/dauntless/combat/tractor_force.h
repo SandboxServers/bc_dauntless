@@ -96,7 +96,13 @@ struct TractorForceResult {
 //             once they are left out;
 //   the walk has no ship-centre range gate (the match measures from the
 //   projector) and keeps hold of a destroyed ship;
-//   the direct main-battery draw follows the power setting.
+//   the direct main-battery draw follows the power setting;
+//   a projector's height arc is wider by kTractorMatchPitchSlack. The
+//   original takes a level ship ahead of a forward projector mounted below it
+//   with a -60..0 degree arc, up to 1.2 degrees outside (10 units ahead).
+constexpr double kTractorMatchPitchSlack =
+    1.25 * 3.14159265358979323846 / 180.0;  // radians
+
 struct TractorMatch {
     bool on = false;
     std::unordered_set<int64_t> vetoed;

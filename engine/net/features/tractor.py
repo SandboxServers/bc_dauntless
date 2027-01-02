@@ -10,8 +10,9 @@ ship only; the others' are placed from what they send.
 A beam is barred (TractorMatch, tractor_force.h) beyond the emitter's
 MaxDamageDistance, with the emitter destroyed, with our main battery all but
 empty, and after a ship has been in its way for a while. Arcs are the engine's
-own. Pull, push and docking modes were never seen: they are left to the
-engine. Single player is not measured and not changed.
+own, a little wider in height (TractorMatch). Pull, push and docking modes were
+never seen: they are left to the engine. Single player is not measured and not
+changed.
 """
 
 import math
@@ -22,9 +23,11 @@ SLIDE = 0.5115          # x MaxDamage / mass: units a second, at rest
 OUT = 10.0              # from the emitter, along its direction
 BLOCKED_S = 2.1         # a ship in the way, until the beam drops
 CLEAR_S = 0.35          # out of the way, until it takes again
-BATTERY_LOW = 875.0     # main battery; it cut out at about 850-900
+BATTERY_CUT = 0.009     # of the main battery: a beam is cut (about 1%)
+BATTERY_START = 0.05    # below it none starts: inferred, seen between 4% and 6%
 
 _world = None
+_flat = False           # our battery has refused or cut the standing order
 _ways = {}              # (emitter, target) -> [blocked for, clear for, barred]
 
 
@@ -38,12 +41,13 @@ def started(world, mission):
 
 
 def stopped():
-    global _world
+    global _world, _flat
     if _world is not None:
         import _dauntless_host as _h
         _h.combat_tractor_match(None)
         tractor.match_step = None
     _world = None
+    _flat = False
     _ways.clear()
 
 
@@ -85,13 +89,24 @@ def _in_the_way(ships, holder, target, start):
         for other in ships)
 
 
+def _battery_bars(ship, system):
+    """Whether our main battery keeps our beams off. Once it has refused or
+    cut an order, that order stays off however far the battery climbs back."""
+    global _flat
+    power = ship.GetPowerSubsystem()
+    if power is None:
+        return False
+    ordered = system.IsEngaged()
+    least = BATTERY_CUT if ordered else BATTERY_START
+    below = (power.GetMainBatteryPower()
+             < least * power.GetMainBatteryLimit())
+    _flat = below or bool(ordered and _flat)
+    return _flat
+
+
 def _barred(ships, holder, emitter, target, dt):
     if emitter.GetCondition() <= 0.0:
         return True
-    if holder is _world.player_ship:    # our battery is ours to judge
-        power = holder.GetPowerSubsystem()
-        if power is not None and power.GetMainBatteryPower() < BATTERY_LOW:
-            return True
     if target is None:
         return False
     start = _from_ship(holder, _xyz(emitter.GetPosition()))
@@ -147,9 +162,11 @@ def _step(dt):
             continue
         target = system.GetTarget() or holder.GetTarget()
         on = None
+        # Our battery is ours to judge; another's game stops its own beam.
+        flat = holder is ours and _battery_bars(ours, system)
         for i in range(system.GetNumChildSubsystems()):
             emitter = system.GetChildSubsystem(i)
-            if _barred(ships, holder, emitter, target, dt):
+            if flat or _barred(ships, holder, emitter, target, dt):
                 barred.append(_h.handle_of(emitter))
             elif on is None and emitter.IsFiring():
                 on = emitter
