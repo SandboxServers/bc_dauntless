@@ -7,8 +7,9 @@ so neither do we. Each side runs the fade itself, with the engine's own cloak,
 which also does what a cloak means: a ship trying to cloak cannot fire, and a
 cloaked one is hidden from sensors and sight as in single player.
 
-One thing of our own ship differs from our engine, as the original has it: a
-cloak dropped because the reserve ran out fades out.
+Two things of our own ship differ from our engine, as the original has them:
+an order given while the device is disabled is kept (and told) until it is
+repaired, and a cloak dropped because the reserve ran out fades out.
 """
 
 from engine.net import messages as msg
@@ -20,9 +21,11 @@ _own = None                 # (our ship's id, the bit, when) as last sent
 _others = {}                # host object id -> (engine ship's id, the bit)
 _world = None
 _mission = None
+_waiting = None             # our ship's id: ordered while the device was broken
 _hidden = None              # our ship's id, last seen wholly cloaked
 
-_HANDLERS = (("ET_DECLOAK_COMPLETED", __name__ + ".on_dropped"),)
+_HANDLERS = (("ET_CLOAK_BEGINNING", __name__ + ".on_order"),
+             ("ET_DECLOAK_COMPLETED", __name__ + ".on_dropped"))
 
 
 def cloak_update(object_id: int, game_time: float, on: bool) -> bytes:
@@ -75,6 +78,11 @@ def _fired(world, event):
                 _switch(cloak, False)
 
 
+def waiting(ship) -> bool:
+    """Whether `ship` has an order to cloak that its broken device holds."""
+    return ship is not None and _waiting == ship.GetObjID()
+
+
 def _ours(event):
     """Our ship and its cloak where `event` is about them, else (None, None)."""
     ship = None if _world is None else _world.player_ship
@@ -82,6 +90,17 @@ def _ours(event):
     if ship is None or about is None or about.GetObjID() != ship.GetObjID():
         return None, None
     return ship, _cloak(ship)
+
+
+def on_order(pObject, pEvent):
+    """Our engine drops an order a disabled device cannot follow. The original
+    keeps it; asking again takes it back, as its switch does."""
+    global _waiting
+    ship, cloak = _ours(pEvent)
+    if cloak is None:
+        return
+    keep = cloak.IsDisabled() and not cloak.IsDestroyed() and not waiting(ship)
+    _waiting = ship.GetObjID() if keep else None
 
 
 def on_dropped(pObject, pEvent):
@@ -98,8 +117,22 @@ def on_dropped(pObject, pEvent):
         cloak.StopCloaking()
 
 
+def _own_cloak(ship, cloak) -> bool:
+    """Carry out a kept order once the device works again, note whether we
+    are hidden, and return the bit the others are told."""
+    global _waiting, _hidden
+    if _waiting is not None:
+        if _waiting != ship.GetObjID() or cloak.IsDestroyed():
+            _waiting = None
+        elif not cloak.IsDisabled():
+            _waiting = None
+            cloak.StartCloaking()
+    _hidden = ship.GetObjID() if cloak.IsCloaked() else None
+    return bool(cloak.IsTryingToCloak()) or _waiting is not None
+
+
 def tick(world, now, game_time):
-    global _own, _hidden
+    global _own
     for object_id, (ship_id, on) in list(_others.items()):
         ship = world.ships.get(object_id)
         if ship is None or ship.GetObjID() != ship_id:
@@ -109,9 +142,7 @@ def tick(world, now, game_time):
     cloak = _cloak(world.player_ship)
     if cloak is None:
         return
-    ship = world.player_ship
-    _hidden = ship.GetObjID() if cloak.IsCloaked() else None
-    said = (world.own_id, bool(cloak.IsTryingToCloak()))
+    said = (world.own_id, _own_cloak(world.player_ship, cloak))
     if _own is not None and _own[:2] == said and now - _own[2] < SEND_S:
         return
     _own = said + (now,)
@@ -120,13 +151,13 @@ def tick(world, now, game_time):
 
 
 def stopped():
-    global _own, _world, _mission, _hidden
+    global _own, _world, _mission, _waiting, _hidden
     if _mission is not None:
         import App
         for event, handler in _HANDLERS:
             App.g_kEventManager.RemoveBroadcastHandler(
                 getattr(App, event), _mission, handler)
-    _own = _world = _mission = _hidden = None
+    _own = _world = _mission = _waiting = _hidden = None
     _others.clear()
 
 

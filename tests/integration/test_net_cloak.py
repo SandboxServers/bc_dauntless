@@ -195,6 +195,40 @@ def _bits(told):
             if m[0] == msg.STATE_UPDATE and m[9] == msg.F_CLOAK]
 
 
+def test_an_order_given_while_the_device_is_broken_is_kept(region):
+    told, match, device, shown, order = _ordered(region)
+    try:
+        device.SetCondition(device.GetMaxCondition() * 0.5)
+        assert device.IsDisabled()
+        order()
+        _run(0.5)
+        assert not device.IsTryingToCloak() and shown()
+        told.session.sent.clear()
+        cloak.tick(match, 5.0, 5.0)
+        assert _bits(told) == [True]
+        device.SetCondition(device.GetMaxCondition())
+        cloak.tick(match, 6.1, 6.1)
+        assert device.IsCloaking()
+    finally:
+        cloak.stopped()
+
+
+def test_asking_again_takes_a_kept_order_back(region):
+    told, match, device, shown, order = _ordered(region)
+    try:
+        device.SetCondition(device.GetMaxCondition() * 0.5)
+        order()
+        _run(0.5)
+        order()
+        _run(0.5)
+        assert not shown()
+        device.SetCondition(device.GetMaxCondition())
+        cloak.tick(match, 5.0, 5.0)
+        assert not device.IsTryingToCloak()
+    finally:
+        cloak.stopped()
+
+
 def test_a_cloak_dropped_for_want_of_power_fades(region):
     told, match, device, shown, order = _ordered(region)
     try:

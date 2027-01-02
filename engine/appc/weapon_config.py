@@ -152,7 +152,9 @@ def read_weapon_config(ship) -> dict:
     cloak_on = False
     if cloak_present:
         try:
-            cloak_on = bool(cloak.IsTryingToCloak())
+            from engine.net.features import cloak as net_cloak
+            # In a match an order a broken device holds shows as on too.
+            cloak_on = bool(cloak.IsTryingToCloak()) or net_cloak.waiting(ship)
         except Exception:
             cloak_on = False
 
