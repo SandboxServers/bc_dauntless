@@ -105,7 +105,21 @@ def new_ship(pSet, script):
         # may still be burning the ship the host has already given up.
         ship_death.forget(old)
         old.SetDead()
-    return MissionLib.CreatePlayerShip(script, pSet, "Player", "")
+    ship = MissionLib.CreatePlayerShip(script, pSet, "Player", "")
+    _without_plasma(ship)
+    return ship
+
+
+def _without_plasma(ship):
+    """The game's multiplayer menus, which a match here does not run, take
+    phased plasma out of every new player's ship."""
+    tubes = ship.GetTorpedoSystem()
+    if tubes is None:
+        return
+    for slot in range(tubes.GetNumAmmoTypes()):
+        kind = tubes.GetAmmoType(slot)
+        if kind is not None and kind.GetAmmoName() == "Phased":
+            tubes.RemoveAmmoType(slot)
 
 
 def tick():
