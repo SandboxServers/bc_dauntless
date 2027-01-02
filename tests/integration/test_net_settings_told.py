@@ -88,3 +88,26 @@ def test_phaser_level_and_torpedo_type_are_told_when_they_change(ours):
     assert len(sent[0]) == len(sent[1]) == 18
     assert sent[0][-1] == level
     assert sent[1][-1] == ship.GetTorpedoSystem().GetCurrentAmmoTypeNumber()
+
+
+def test_an_alert_level_moves_no_slider(ours):
+    """The original's sliders stay where they are when the shields and weapons
+    go down and come back; only a player's own move is told."""
+    ship = ours.player_ship
+    ship.SetAlertLevel(App.ShipClass.RED_ALERT)
+    _all_moved(ours)
+    for level in (App.ShipClass.GREEN_ALERT, App.ShipClass.YELLOW_ALERT,
+                  App.ShipClass.RED_ALERT):
+        ship.SetAlertLevel(level)
+        assert _all_moved(ours) == {}
+
+    shields = ship.GetShields()
+    shields.SetPowerPercentageWanted(0.0)
+    shields.TurnOff()
+    assert list(_all_moved(ours).values()) == [0]
+
+
+def test_a_new_ship_at_green_alert_tells_no_slider_at_nothing(ours):
+    ours.player_ship.SetAlertLevel(App.ShipClass.GREEN_ALERT)
+    first = _all_moved(ours)
+    assert first and set(first.values()) == {204}
