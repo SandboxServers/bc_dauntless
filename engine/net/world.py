@@ -6,7 +6,6 @@ of a match are not hurtable locally. Call tick() once per game tick.
 """
 
 import math
-import random
 import sys
 
 import App
@@ -17,7 +16,7 @@ from engine.net.features import maps, switches
 
 SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
-SPAWN_RANGE = 60.0          # game units either side of the region's middle
+SPAWN_RANGE = 60.0          # a warp's arrival: units either side of the middle
 BACK_AFTER_S = 0.1          # past the end of the burning, as recorded games have it
 NUMBER_STEP = 0x80          # a next ship's id, past the parts of the last
 
@@ -187,8 +186,10 @@ class World:
 
     def _spawn(self, ship_id=0):
         """Enter the match: a place in the region, and tell the host."""
-        where = tuple(random.uniform(-SPAWN_RANGE, SPAWN_RANGE) for _ in range(3))
-        self.player_ship.SetTranslateXYZ(*where)
+        ship = self.player_ship
+        radius = weapons.aim_radius(ship) * 1.25
+        ship.RandomOrientation()
+        ship.SetTranslateXYZ(*maps.free_place(self.set, radius, ship))
         self.player_ship.UpdateNodeOnly()
         position, forward, up, speed = self._pose()
         seat = self.client.settings.seat

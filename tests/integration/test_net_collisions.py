@@ -73,6 +73,8 @@ def _ram(match, told):
     """Another ship comes at our nose at 5 a second; one collision step."""
     ours = match.player_ship
     ours.SetTranslateXYZ(0.0, 0.0, 0.0)
+    ours.AlignToVectors(world._point((0.0, 1.0, 0.0)),      # it starts turned
+                        world._point((0.0, 0.0, 1.0)))      # any way
     ours.UpdateNodeOnly()
     other = msg.ShipCreate(0x4003FFFF, 3, (0.0, RADIUS, 0.0),
                            (0.0, 0.0, 0.0, 1.0), 5.0, "Kirk", "Multi1")
