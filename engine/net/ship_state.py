@@ -101,14 +101,25 @@ def shape(ship):
 
 def power_settings(ship, subsystems) -> dict:
     """{system's place: setting byte} of the systems that have a power slider.
-    A byte is the setting over 125%: 204 is 100%, 255 is 125%."""
+    A byte is the setting over 125%: 204 is 100%, 255 is 125%.
+
+    A system the alert level has taken down is left out: the engine also puts
+    its slider at nothing, where the original only switches it off and leaves
+    the slider, and the host has that from switches.py."""
     out = {}
+    level = ship.GetAlertLevel()
+    down = () if level == 2 else ("phaser", "torpedo", "pulse")
+    if level == 0:
+        down += ("shield",)
     for place, (kind, name, _) in enumerate(shape(ship)):
         system = subsystems.get(name)
         if kind in ("hull", "power") or not hasattr(system,
                                                     "GetPowerPercentageWanted"):
             continue
-        share = system.GetPowerPercentageWanted() / 1.25
+        wanted = system.GetPowerPercentageWanted()
+        if kind in down and not wanted and not system.IsOn():
+            continue
+        share = wanted / 1.25
         out[place] = max(0, min(255, int(share * 255 + 0.5)))
     return out
 

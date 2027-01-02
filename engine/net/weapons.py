@@ -16,6 +16,17 @@ from engine.net import messages as msg, ship_state
 _HELD = ("GetPhaserSystem", "GetTractorBeamSystem")
 _SHOOTING = ("GetTorpedoSystem", "GetPulseWeaponSystem")
 
+#: The radius the original and the host measure an aim point by, of each ship
+#: players can fly (openbc-server's ship data). Ours, from the model's box, is
+#: up to a third larger.
+_RADIUS = {
+    "akira": 2.7568, "ambassador": 3.3439, "galaxy": 4.3665, "nebula": 3.2013,
+    "sovereign": 3.9295, "birdofprey": 1.3488, "vorcha": 3.2368,
+    "warbird": 7.5483, "marauder": 2.5753, "galor": 1.8502, "keldon": 2.4849,
+    "cardhybrid": 4.597, "kessokheavy": 6.1742, "kessoklight": 2.6195,
+    "shuttle": 0.1506,
+}
+
 #: Where the fired events of the engine go while a match is on.
 active = None
 
@@ -61,6 +72,7 @@ class Weapons:
     def __init__(self, world):
         self.world = world
         self.held = {}              # system id we told the host we hold: our target then
+        self._aimed_part = {}       # and the part of it we were aiming at then
         self._parts = part_numbers(world.player_ship)
         self._level, self._ammo = self._settings()  # as the ship was made
 
@@ -101,6 +113,21 @@ class Weapons:
                 return object_id
         return 0
 
+    def _aim(self, target):
+        """Where on the target we aim, as a part of its radius: at the locked
+        part, or where Manual Aim points. The ship's middle for neither, and
+        for a ship we do not have targeted."""
+        ship = self.world.player_ship
+        ours = ship.GetTarget()
+        if target is None or ours is None or ours.GetObjID() != target.GetObjID():
+            return (0.0, 0.0, 0.0)
+        offset = ship.GetTargetOffsetTG()
+        script = target.GetScript().rsplit(".", 1)[-1].lower()
+        radius = _RADIUS.get(script) or target.GetRadius()
+        if offset is None or radius <= 0.0:
+            return (0.0, 0.0, 0.0)
+        return (offset.x / radius, offset.y / radius, offset.z / radius)
+
     def tell(self):
         """Once a tick: what we have started or stopped holding, and what we
         have set."""
@@ -113,12 +140,17 @@ class Weapons:
             number = self._parts.get(system.GetName())
             if number and system.IsFiring():
                 firing[self.world.own_id + number] = system
+        part = self.world.player_ship.GetTargetSubsystem()
+        part = None if part is None else part.GetObjID()
         for system_id, system in firing.items():
-            if system_id not in self.held:
+            # Said again when we aim at another part while holding.
+            if system_id not in self.held or self._aimed_part.get(system_id) != part:
                 target = system.GetTarget()
                 if target is None:
                     target = self.world.player_ship.GetTarget()
-                session.send(msg.start_firing(system_id, self._wire_id_of(target)))
+                session.send(msg.start_firing(
+                    system_id, self._wire_id_of(target), self._aim(target)))
+                self._aimed_part[system_id] = part
         for system_id in set(self.held) - set(firing):
             session.send(msg.stop_firing(system_id))
         self.held = {i: self.held.get(i, target_now) for i in firing}
@@ -155,8 +187,9 @@ class Weapons:
                                            at.z - here.z))
         weapon_id = self.world.own_id + self._parts[emitter.GetName()]
         build = msg.torpedo if system == "GetTorpedoSystem" else msg.pulse
+        aim = (self._aim(target),) if build is msg.torpedo else ()
         self.world.client.session.send(
-            build(weapon_id, self.world.client.player, direction, target_id))
+            build(weapon_id, self.world.client.player, direction, target_id, *aim))
 
     def _own_shooter(self, weapon):
         if weapon is None:
