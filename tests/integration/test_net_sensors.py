@@ -173,21 +173,23 @@ def test_from_inside_a_nebula_the_range_is_not_shortened(fight):
     assert game.listed() and game.known()
 
 
-def test_our_probe_is_told_to_the_host_once(fight):
-    game = fight()
-    game.match.own_id = 0x3FFFFFFF
-    game.told.settings = SimpleNamespace(seat=0, game_time=0.0)
+def test_launch_probe_is_greyed_out_for_the_length_of_the_match():
+    _fresh_world()
     import Bridge.ScienceMenuHandlers as science
-    science.MakeLaunchProbeAction(None, game.ours.GetObjID())
-    game.told.session.sent.clear()
-    game.run(3.0)
-    creates = [m for m in game.told.session.sent if m[0] == msg.CREATE]
-    assert len(creates) == 1
-    probe = msg.parse_create(creates[0])
-    assert (probe.species, probe.name, probe.object_id, probe.player) == (
-        23, "Probe 0", 0x3FFFFFFF + 0x40, None)
-    # The systems block the original client sent for its probe.
-    assert probe.systems.hex() == "ffffff64ffff64ffffffff64ffffffffffffff64"
+    science.CreateMenus()
+    database = App.g_kLocalizationManager.Load("data/TGL/Bridge Menus.tgl")
+    menu = App.TacticalControlWindow_GetTacticalControlWindow().FindMenu(
+        database.GetString("Science"))
+    button = menu.GetButtonW(database.GetString("Launch Probe"))
+    assert button.IsEnabled()
+    sensors.started(SimpleNamespace(), None)
+    try:
+        assert not button.IsEnabled()
+        button.SetEnabled()             # as a script does after a warp
+        sensors.watch(SimpleNamespace(), 1.0)
+    finally:
+        sensors.stopped()
+    assert button.IsEnabled()
 
 
 def test_leaving_the_match_gives_the_engine_its_own_rules_back(fight):
