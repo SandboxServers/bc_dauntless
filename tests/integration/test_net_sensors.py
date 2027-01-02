@@ -9,6 +9,7 @@ from engine import host_loop
 from engine.appc import sensor_contacts, sensor_detection, target_menu
 from engine.core.loop import GameLoop
 from engine.net import features, messages as msg, world
+from engine.net.mission import species_of
 from engine.net.features import sensors
 
 from tests.helpers.fresh_world import _fresh_world
@@ -22,7 +23,8 @@ class _Fight:
     """A match with one other ship, and the parts of the host loop that hold
     the player's sensors and target."""
 
-    def __init__(self, map_name="Multi1", at=(0.0, 0.0, 0.0), theirs=1100.0):
+    def __init__(self, map_name="Multi1", at=(0.0, 0.0, 0.0), theirs=1100.0,
+                 species=SOVEREIGN):
         self.game = _fresh_world()
         self.region = world.load_region(map_name)
         ours = loadspacehelper.CreateShip("Sovereign", self.region, "Alpha", "")
@@ -36,7 +38,7 @@ class _Fight:
         sensors.started(self.match, None)
         self.ours, self.now, self.loop = ours, 1.0, GameLoop()
         self.told.events = [("ship", msg.ShipCreate(
-            THEIRS, SOVEREIGN, (at[0], at[1] + theirs, at[2]),
+            THEIRS, species, (at[0], at[1] + theirs, at[2]),
             (1.0, 0.0, 0.0, 0.0), 0.0, "Beta", "Multi1"))]
         self.match.tick(self.now)
         self.other = self.match.ships[THEIRS]
@@ -103,6 +105,19 @@ def test_a_started_identification_is_finished_out_of_range(fight):
     game.put(2500.0)
     game.run(4.0)
     assert game.known()
+
+
+def test_a_cloaked_ship_is_let_go_and_taken_back(fight):
+    game = fight(theirs=10.0, species=species_of("Warbird"))
+    game.run(6.0)
+    game.ours.SetTarget(game.other.GetName())
+    device = game.other.GetCloakingSubsystem()
+    device.InstantCloak()
+    game.run(2.0)
+    assert game.ours.GetTarget() is None and not game.listed()
+    device.StopCloaking()
+    game.run(8.0)
+    assert game.ours.GetTarget() is not None and game.listed()
 
 
 def test_leaving_the_match_gives_the_engine_its_own_rules_back(fight):

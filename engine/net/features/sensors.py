@@ -9,13 +9,17 @@ away again when the match is left.
   sensors have no power.
 - An identification that has started is finished, wherever the ship has gone
   by then.
+- A fully cloaked ship is detected by nobody, however close: it stops being
+  the target, and is taken back when it comes out of cloak. (The engine's
+  contest of sensors against cloak is its own; single player keeps it.)
 """
 
 from dataclasses import replace
 
 import _dauntless_host as _h
 
-from engine.appc import perception, sensor_contacts, sensor_detection
+from engine.appc import (native_combat, perception, sensor_contacts,
+                         sensor_detection)
 
 _saved = []                 # (module, name, what it held before the match)
 _started = set()            # ids of the ships whose identification we hold
@@ -76,6 +80,8 @@ def _install():
 
     _set(sensor_detection, "can_detect", detect)
     _set(perception, "perceived_by", perceive)
+    _set(sensor_detection, "ENHANCED_SENSOR_CONTEST", False)
+    native_combat.push_globals()        # the native rule reads them from there
 
 
 def _finish_identifications(world):
@@ -100,9 +106,11 @@ def tick(world, now, game_time):
 
 
 def stopped():
-    while _saved:
-        module, name, value = _saved.pop()
-        setattr(module, name, value)
+    if _saved:
+        while _saved:
+            module, name, value = _saved.pop()
+            setattr(module, name, value)
+        native_combat.push_globals()
     _started.clear()
 
 
