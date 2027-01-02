@@ -90,6 +90,7 @@ def test_what_comes_with_the_end_is_still_shown(monkeypatch):
     client = SimpleNamespace(update=lambda: [], state="in game", settings=None,
                              story_waiting=[(story.WORDS, ["Over."])])
     world = SimpleNamespace(client=client, _host_clock=0.0, own_id=1, _back_at=float("inf"),
+                            _burning_until=float("-inf"),
                             new_ship=None, set=None)
     World.tick(world, 5.0)
     assert shown == ["Over."]

@@ -1,5 +1,5 @@
 # Written from OpenBC (GPL-3.0-or-later): its ship death docs and recorded games
-"""A destroyed ship's hull goes when the host says its burning is over, at the
+"""A destroyed ship's hull moves on as the host tells, and goes when the host says its burning is over, at the
 end of a round at the latest, and before its captain's next ship arrives.
 
 Single player keeps dead hulls as scenery (engine.appc.ship_death); in a match
@@ -32,8 +32,17 @@ def _clear(world, event=None, name=None):
 def _exploding(world, event):
     # Asked before the world drops the ship from those the host tells of.
     pShip = world.ships.get(event[1])
-    if pShip is not None:               # [ship, seconds, when it goes]
-        world.wrecks = getattr(world, "wrecks", []) + [[pShip, event[2], None]]
+    if pShip is not None:       # [ship, seconds, when it goes, host's id]
+        world.wrecks = getattr(world, "wrecks", []) \
+            + [[pShip, event[2], None, event[1]]]
+
+
+def _moved(world, event):
+    """Its captain goes on saying where it is, and how it turns, while it
+    burns."""
+    for wreck in getattr(world, "wrecks", []):
+        if wreck[3] == event[1].object_id:
+            world._place(wreck[0], event[1])
 
 
 def _ship(world, event):
@@ -43,7 +52,7 @@ def _ship(world, event):
 
 def watch(world, now):
     for wreck in list(getattr(world, "wrecks", [])):
-        pShip, seconds, until = wreck
+        pShip, seconds, until = wreck[:3]
         if until is None:
             wreck[2] = now + seconds
         elif now >= until:
@@ -51,5 +60,5 @@ def watch(world, now):
             _take(pShip)
 
 
-EVENTS = {"exploding": _exploding, "ship": _ship,
+EVENTS = {"exploding": _exploding, "moved": _moved, "ship": _ship,
           "match over": _clear, "restart": _clear}

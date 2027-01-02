@@ -18,7 +18,7 @@ from engine.net.features import maps
 SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
 SPAWN_RANGE = 60.0          # game units either side of the region's middle
-BACK_AFTER_S = 2.0          # past the end of the burning, before we return
+BACK_AFTER_S = 0.1          # past the end of the burning, as recorded games have it
 NUMBER_STEP = 0x80          # a next ship's id, past the parts of the last
 
 
@@ -66,6 +66,7 @@ class World:
         self.species = species
         self.new_ship = new_ship
         self._back_at = None        # when we return, while we are lost
+        self._burning_until = float("-inf")     # our lost ship, until then
         self.may_return = None      # a screen may hold us back a while
         self._shapes = {}           # host object id -> ship_state.shape()
         self.ships = {}             # host object id -> engine ship
@@ -139,6 +140,7 @@ class World:
         ship_death.begin(pShip)
         if object_id == self.own_id:
             self._back_at = now + seconds + BACK_AFTER_S
+            self._burning_until = now + seconds
             self.weapons.held.clear()
         else:                       # the engine takes it away when burnt out
             self.ships.pop(object_id)
@@ -149,6 +151,7 @@ class World:
         self.player_ship = self.new_ship()
         self.player_ship.SetHurtable(0)
         self._back_at, self._whole = None, None
+        self._burning_until = float("-inf")
         self.weapons = weapons.Weapons(self)
         weapons.active = self.weapons
         self._spawn(self.own_id + NUMBER_STEP)
@@ -243,6 +246,8 @@ class World:
             if (now >= self._back_at and self.new_ship is not None
                     and (self.may_return is None or self.may_return())):
                 self._come_back()
+            elif now < self._burning_until:
+                self._tell(now, game_time)  # it drifts on, and is still seen
             return
         self._tell(now, game_time)
         self.weapons.tell()

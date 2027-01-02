@@ -274,6 +274,7 @@ def _restart(client, m: bytes):
     if match.minutes is not None:
         match.end_time = int(match.game_time()) + match.minutes * 60
     client.ships.clear()                # every ship of the round is gone
+    getattr(client, "wrecks", {}).clear()
     if match.team is not None:
         _join_a_team(client)            # before the new ship is made
     client.events.append(("restart",))
@@ -296,25 +297,85 @@ def _clear_the_others(world):
         world._remove(object_id)
 
 
+#: While we have no ship between rounds: (the set the view was told to show,
+#: whether keys were taken), to give back.
+_held_back = None
+
+
+def _take_our_ship(world):
+    """Our own ship out of the world, as on the original: nothing to fly, aim,
+    fire or set until the next round. The region stays on the screen."""
+    global _held_back
+    import App
+    import MissionLib
+    from engine.appc import ship_death
+    from engine.appc.top_window import TopWindow_GetTopWindow
+    from engine.net.features import warp
+    warp.abort(world)
+    ship = world.player_ship
+    pSet = ship.GetContainingSet()
+    if pSet is None or _held_back is not None:
+        return
+    for system in (ship.GetPhaserSystem(), ship.GetPulseWeaponSystem(),
+                   ship.GetTractorBeamSystem()):
+        if system is not None:
+            system.StopFiring()
+    ship.SetTarget(None)
+    top = TopWindow_GetTopWindow()
+    shown = App.g_kSetManager.get_explicit_rendered_set()
+    _held_back = (None if shown is None else shown.GetName(),
+                  top.IsKeyboardInputAllowed())
+    # With no ship the view would follow none: name the region.
+    App.g_kSetManager.MakeRenderedSet(pSet.GetName())
+    top.AllowKeyboardInput(0)       # chat and the menus read the keys directly
+    MissionLib.DetachCrewMenus()    # the next ship's are made afresh
+    ship_death.forget(ship)
+    pSet.DeleteObjectFromSet(ship.GetName())
+
+
+def _give_back():
+    global _held_back
+    if _held_back is None:
+        return
+    import App
+    from engine.appc.top_window import TopWindow_GetTopWindow
+    shown, keys = _held_back
+    _held_back = None
+    if shown is None:
+        App.g_kSetManager.ClearRenderedSet()
+    else:
+        App.g_kSetManager.MakeRenderedSet(shown)
+    TopWindow_GetTopWindow().AllowKeyboardInput(keys)
+
+
 def _over(world, event=None):
-    """The round has ended: the others' ships go, and we stop saying where we
-    are or shooting, until the next round. A lost ship does not come back."""
+    """The round has ended: every ship goes, ours with them, and we stop
+    saying where we are, until the next round. A lost ship does not come back."""
     from engine.net import weapons
     _clear_the_others(world)
     weapons.active = None
     world.weapons.held.clear()
     world._back_at = math.inf
+    world._burning_until = -math.inf
+    # A story's ending is played around our ship; it keeps no round.
+    if world.own_id and getattr(world.client, "story", None) is None:
+        _take_our_ship(world)
 
 
 def _new_round(world, event=None):
     """Everybody starts again: a fresh ship for us, now."""
     _clear_the_others(world)
+    _give_back()
     world.weapons.held.clear()
     if world.own_id:
         world._back_at = -math.inf
 
 
 EVENTS = {"match over": _over, "restart": _new_round}
+
+
+def stopped():
+    _give_back()
 
 
 def started(world, mission):
