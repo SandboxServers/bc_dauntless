@@ -15,6 +15,7 @@
 #endif
 
 #include "dauntless/combat/k1_fire_control.h"
+#include "dauntless/combat/tractor_force.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -973,14 +974,17 @@ bool Walker::tractor_any_firing(int64_t sys) const {
 // _can_engage: _target_within_range_gu(ship, target, TRACTOR_MAX_RANGE_GU)
 // and target is not None.
 bool Walker::tractor_can_engage(int64_t ship, int64_t target) const {
-    return _target_within_range_gu(m_, ship, target,
-                                   m_.globals().TRACTOR_MAX_RANGE_GU) &&
-           target != -1;
+    // In a match only the set counts here (TractorMatch).
+    const double range = tractor_match().on
+                             ? std::numeric_limits<double>::infinity()
+                             : m_.globals().TRACTOR_MAX_RANGE_GU;
+    return _target_within_range_gu(m_, ship, target, range) && target != -1;
 }
 
 // aim_world = _resolve_bank_aim_world(emitter, target);
 // _emitter_in_arc(emitter, ship, aim_world)
 bool Walker::tractor_bears(int64_t beam, int64_t ship, int64_t target) {
+    if (tractor_match().on && tractor_match().vetoed.count(beam)) return false;
     const Vec3 aim = _resolve_bank_aim_world(m_, beam, target, s_.use_memo);
     return _emitter_in_arc(m_, beam, ship, aim);
 }
@@ -1080,7 +1084,7 @@ void Walker::tractor_update(int64_t sys) {
     }
     const int64_t ship = climb_to_ship_of(m_, sys);
     // if hasattr(target, "IsDead") and target.IsDead(): self.StopFiring()
-    if (object_dead(m_, target)) {
+    if (!tractor_match().on && object_dead(m_, target)) {
         tractor_stop(sys);
         return;
     }

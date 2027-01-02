@@ -58,10 +58,17 @@ TRACTOR_STANDOFF_MARGIN_GU  = 3.0     # gap held beyond the combined hull radii 
 
 _EPS = 1e-6     # coincident centres: no beam direction, no force that tick
 
+#: While a match is on, engine/net/features/tractor.py puts its own step here
+#: (a function of dt): the ships of a match are moved by its rule instead.
+match_step = None
+
 
 def advance_tractors(ships, dt: float) -> None:
     """Apply every firing tractor's mode physics to its target for one tick
     (the native tractor force step). `ships` None: the native roster, every
     ship of every set (the motion stage's); a list: those ships."""
+    if match_step is not None and ships is None:
+        match_step(dt)
+        return
     from engine.appc import native_combat
     native_combat.tractor_force_step(ships, dt)

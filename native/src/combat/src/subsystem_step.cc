@@ -4,6 +4,7 @@
 #endif
 
 #include "dauntless/combat/subsystem_step.h"
+#include "dauntless/combat/tractor_force.h"
 
 #include <algorithm>
 #include <array>
@@ -440,11 +441,14 @@ void update_power(SubsystemSession& s, Mirror& m, int64_t h, Plant& p) {
     if (c.powered().DRAWS_DIRECT_FROM_MAIN) {
         // StealPower(base): take = min(amount, main); not dispensed.
         const double wanted = base * c.powered()._power_percentage_wanted;
-        const double received = py_min(base, p.main);
+        // In a match the draw follows the power setting (TractorMatch).
+        const bool match = tractor_match().on;
+        const double asked = match ? wanted : base;
+        const double received = py_min(asked, p.main);
         p.main -= received;
         p.wrote_main = true;
-        write_consumer(m, h, wanted, received, received / base,
-                       received / base);
+        const double share = match && asked > 0.0 ? received / asked : received / base;
+        write_consumer(m, h, wanted, received, share, received / base);
         return;
     }
     const double wanted = base * c.powered()._power_percentage_wanted;
