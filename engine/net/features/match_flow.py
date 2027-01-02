@@ -11,6 +11,9 @@ reason) and ("restart",).
     [40][team u8][kills][score]              [41][player][team u8]
     [38][reason i32]     [39]
 
+In the starbase mission every player's game says itself that the starbase is
+gone, [38][4], once its burning is over (the game's script, Mission5).
+
 The team in a team match is DAUNTLESS_TEAM (1 or 2); without it, the side with
 fewer players.
 """
@@ -27,6 +30,7 @@ TEAM_SCORE_INIT, TEAM_TOTALS, TEAM = 0x3F, 0x40, 0x41
 
 _TEAM_MAPS = ("Mission2", "Mission3", "Mission5")
 _STARBASE_MAP = "Mission5"      # its limit counts the defenders' kills
+_STARBASE_SPECIES, _STARBASE_DEAD = 30, 4
 REASONS = {0: "The game is over", 1: "Time expired", 2: "Frag limit reached",
            3: "Score limit reached", 4: "Starbase destroyed",
            5: "Borg destroyed", 6: "Enterprise destroyed"}
@@ -373,7 +377,28 @@ def _new_round(world, event=None):
     world._back_at = -math.inf if world.own_id else None
 
 
-EVENTS = {"match over": _over, "restart": _new_round}
+def _exploding(world, event):
+    wreck = getattr(world.client, "wrecks", {}).get(event[1])
+    if (wreck is not None and wreck.species == _STARBASE_SPECIES
+            and state(world.client).starbase):
+        # [seconds it burns, when that is over]
+        world.starbase_burns = [event[2], None]
+
+
+def watch(world, now):
+    burns = getattr(world, "starbase_burns", None)
+    if burns is None:
+        return
+    if burns[1] is None:
+        burns[1] = now + burns[0]
+    elif now >= burns[1]:
+        world.starbase_burns = None
+        world.client.session.send(
+            Writer().u8(END_GAME).i32(_STARBASE_DEAD).bytes())
+
+
+EVENTS = {"match over": _over, "restart": _new_round,
+          "exploding": _exploding}
 
 
 def stopped():
