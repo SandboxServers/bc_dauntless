@@ -5,6 +5,8 @@ The places and sizes are those our server's map data has, which the recorded
 listings of the original host agree with.
 """
 
+import sys
+
 import pytest
 
 import App
@@ -60,3 +62,20 @@ def test_single_player_keeps_the_system_map():
     pSet = App.g_kSetManager.GetSet("Albirea3")
     assert region_hooks.is_mapped(pSet)
     assert pSet.GetObject("Albirea 3").GetRadius() == pytest.approx(3000)
+
+
+def test_a_station_system_is_left_as_the_engine_makes_it(caplog, monkeypatch):
+    from engine.net import messages as msg
+    from engine.net.features import warp as net_warp
+
+    _fresh_world()
+    # A course menu to hang them on; put back as it was afterwards.
+    monkeypatch.delitem(sys.modules, "Bridge.HelmMenuHandlers", raising=False)
+    import Bridge.HelmMenuHandlers as helm
+    helm.CreateMenus()
+    with net_warp._without_their_own_ships():
+        net_warp._courses(msg.STATION_SYSTEMS, net_warp.WITH_STATIONS)
+    assert not [r.getMessage() for r in caplog.records
+                if r.name == net_warp.__name__]
+    for name in ("Vesuvi5", "Vesuvi6"):
+        assert region_hooks.is_mapped(App.g_kSetManager.GetSet(name)), name
