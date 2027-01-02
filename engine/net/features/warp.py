@@ -14,6 +14,7 @@ it is in, so one somewhere else is not shown and cannot be targeted.
 Where a warp comes out is the warper's game's to draw, as the original's does
 in a match (WarpSequence.py): each coordinate within 100 of the middle, drawn
 again until the place is empty, whatever the region's own arrival point says.
+A sun counts with its glow, as on the warp line.
 
 A planet or a sun in the way: the original's helm looks 4000 units along the
 warp line and turns away before it warps, and from inside a sun's glow it does
@@ -41,7 +42,7 @@ import math
 import random
 
 from engine.net import messages as msg
-from engine.net.features import docking, host_file
+from engine.net.features import docking, host_file, maps
 from engine.net.codec import CodecError, Reader, Writer
 
 START_WARP, ENTER_SET = 0x10, 0x1F
@@ -55,9 +56,6 @@ LATE_S = 1.0
 DASH_FLIGHT_S = 10.0        # the engine's in-system flight, about
 
 LOOK_AHEAD = 4000.0         # how far the helm looks along the line (Warp.py)
-# The original counts a sun's glow as part of its size (openbc-server's map
-# data, compared with the running original).
-GLOW, SHELL = 125.0, 1.0101633
 
 # How long another's ship stays in view after its warp begins. The original's
 # warper says so at the button, stands about a second, then streaks about 1000
@@ -71,7 +69,9 @@ REGIONS = {"Albirea": ("Albirea1", "Albirea2", "Albirea3"),
            "Poseidon": ("Poseidon1", "Poseidon2")}
 ARRIVAL = "Player Start"
 EXIT_RANGE = 100            # units either side of the middle
-EXIT_TRIES = 50             # then take what we have
+# The original draws until the place is empty; by Multi7's sun one in 30 is,
+# for a large ship. Then take what we have.
+EXIT_TRIES = 5000
 # The original's size of a station (openbc-server's ship data, off the game).
 STATION_SIZES = {"ships.FedStarbase": 181.0623}
 
@@ -211,10 +211,8 @@ def _in_the_way(pShip):
     pSet = pShip.GetContainingSet()
     out = []
     for body in pSet.GetClassObjectList(App.CT_PLANET) if pSet else ():
-        size = body.GetRadius()
-        if body.IsTypeOf(App.CT_SUN):
-            size = (size + (body.GetAtmosphereRadius() or GLOW)) * SHELL
-        out.append((_xyz(body.GetWorldLocation()), size + pShip.GetRadius()))
+        out.append((_xyz(body.GetWorldLocation()),
+                    _size(body) + pShip.GetRadius()))
     return out
 
 
@@ -247,7 +245,10 @@ def _ships(pShip):
 
 
 def _size(thing) -> float:
-    """How large the original takes a ship or a planet to be."""
+    """How large the original takes a ship, a planet or a sun to be."""
+    from engine.appc.planet import Sun
+    if isinstance(thing, Sun):              # its glow is part of it
+        return maps._size_in_the_way(thing)
     script = getattr(thing, "GetScript", None)
     return STATION_SIZES.get(script() if script else None) or thing.GetRadius()
 
