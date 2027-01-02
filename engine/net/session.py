@@ -111,8 +111,10 @@ class Session:
         """Say goodbye and close."""
         if self._woke is not None:
             self._out, self._woke = [], None    # the goodbye alone
-        if self.state == "connected":
-            self._queue_low(T_GOODBYE, bytes([self.player]) + self._local_ip)
+        # One refused at the door has no number yet, and says goodbye too.
+        if self.state == "connected" or self._refused:
+            number = self.player if self.state == "connected" else 0xFF
+            self._queue_low(T_GOODBYE, bytes([number]) + self._local_ip)
             self._flush()
         self.close(reason)
 
