@@ -10,6 +10,7 @@ DAUNTLESS_TEST_SERVER_BIN names another binary than its build's.
 
 import hashlib
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -170,6 +171,72 @@ needs_server = pytest.mark.skipif(
 needs_systems = pytest.mark.skipif(
     not SERVER_DIR or not os.environ.get("DAUNTLESS_TEST_SERVER_SYSTEMS"),
     reason="needs a server with --all-systems: DAUNTLESS_TEST_SERVER_SYSTEMS=1")
+LITERAL = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:[^"\\]|\\.)*"|,|\}\s*;', re.S)
+
+
+def _lines(source):
+    """client_fix.c's arrays of lines, each as the text it adds."""
+    out = {}
+    for array in re.finditer(r"static const char \*const (\w+)\[\]\s*=\s*\{",
+                             source):
+        lines, line = [], None
+        for token in LITERAL.finditer(source, array.end()):
+            text = token.group()
+            if text.startswith('"'):
+                line = (line or "") + text[1:-1].encode("latin-1").decode(
+                    "unicode_escape")
+            elif not text.startswith("/"):
+                if line is not None:
+                    lines.append(line + "\n")
+                line = None
+                if text.startswith("}"):
+                    break
+        out[array.group(1)] = "".join(lines)
+    return out
+
+
+def _texts(source, header):
+    """parts -> the text bc_client_fix_text makes of them."""
+    have = _lines(source)
+    body = re.search(r"^int bc_client_fix_text\(.*?^\}", source,
+                     re.S | re.M).group(0)
+    parts_of = {name: int(value) for name, value in
+                re.findall(r"#define (BC_FIX_\w+)\s+(\d+)u", header)}
+    parts_of.pop("BC_FIX_ALL", None)
+    steps = re.findall(r"^\s*(?:if \(parts & (.+?)\) )?ADD\((\w+)\);"
+                       r"(?:\s*else ADD\((\w+)\);)?", body, re.M)
+    assert len(steps) == body.count("ADD(") - sum(bool(s[2]) for s in steps), \
+        "a step of bc_client_fix_text this test cannot read"
+    mask = 0
+    for value in parts_of.values():
+        mask |= value
+    out = {}
+    for parts in range(1, mask + 1, 2):         # the torpedo fix is in all
+        if parts & ~mask:
+            continue
+        text = ""
+        for condition, yes, no in steps:
+            take = yes if not condition \
+                or parts & eval(condition, {}, parts_of) else no
+            text += have[take] if take else ""
+        out[parts] = text.encode("latin-1")
+    return out
+
+
+@pytest.mark.skipif(not SERVER_DIR, reason="DAUNTLESS_TEST_SERVER_DIR not set")
+def test_every_text_of_our_servers_file_is_known():
+    """A text this list lacks turns us away from a server that needs it. Add
+    its SHA-256 to host_file.KNOWN only if this client has what it adds."""
+    root = Path(SERVER_DIR)
+    source = (root / "src/shared/protocol/client_fix.c").read_text("latin-1")
+    header = (root / "include/openbc/client_fix.h").read_text("latin-1")
+    texts = _texts(source, header)
+    unknown = {parts: hashlib.sha256(text).hexdigest()
+               for parts, text in texts.items()
+               if hashlib.sha256(text).hexdigest() not in host_file.KNOWN}
+    assert texts and not unknown, unknown
+
+
 SYSTEMS = [("--all-systems", "--torpedo-fix"),
            ("--all-systems", "--stations", "--torpedo-fix")]
 
