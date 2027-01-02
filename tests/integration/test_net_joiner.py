@@ -122,9 +122,18 @@ def test_one_joining_as_a_ship_warps_out_does_not_see_it_here(region):
 
 
 def test_a_ship_elsewhere_is_made_where_it_is(region):
+    world.load_region("Geble3")
+
     match = _join(region, _create(5, system="Geble3"))
 
     assert match.ships[OTHER].GetContainingSet().GetName() == "Geble3"
+
+
+def test_a_region_not_loaded_yet_is_not_loaded_to_make_a_ship(region):
+    match = _join(region, _create(5, system="Vesuvi5"))
+
+    assert App.g_kSetManager.GetSet("Vesuvi5") is None
+    assert match.ships[OTHER].GetContainingSet().GetName() == net_warp.ELSEWHERE
 
 
 def test_a_starbase_has_no_shields_as_at_the_host(region):

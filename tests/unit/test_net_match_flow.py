@@ -2,6 +2,7 @@
 layouts seen in recordings of original games."""
 
 import math
+from types import SimpleNamespace
 
 import pytest
 
@@ -119,14 +120,14 @@ def test_the_end_and_the_next_round(clock):
     match_flow.choose_team(client, 1)
     client.session.sent.clear()
     client.events.clear()
-    client.ships[5] = object()
+    client.ships[5] = SimpleNamespace(player=0)
     _hear(client, "3801000000", "3801000000")
     assert client.events == [("match over", 1)]
     assert match.over == 1 and match.time_left() == 0.0
     client.ships.clear()
     assert snapshot(client)["over"] == "Time expired"
     clock[0] += 30.0
-    client.ships[5] = object()
+    client.ships[5] = SimpleNamespace(player=0)
     _hear(client, "39")
     assert client.events[-1] == ("restart",) and not client.ships
     assert match.over is None and match.rounds == 1 and not match.scores
@@ -150,7 +151,9 @@ def test_a_player_leaves(clock):
                                 240, 0, 0, 1]), [])
     assert session.state == "connected"
     table = {r["player"]: r["left"] for r in match_flow.rows(client)}
-    assert table == {2: False, 4: True}     # 3 left nothing on the board
+    # As the original's script, neither is listed; a score is kept all the same.
+    assert table == {2: False}
+    assert match_flow.state(client).scores[4].kills == 1
 
 
 def test_the_panel_says_nothing_outside_a_match(clock):
