@@ -166,8 +166,24 @@ def test_our_warp_is_told_once_and_we_arrive(game, tunnel):
     (ship, region, point, seconds), = told.session.warps()
     assert (ship, region) == (match.own_id, "Albirea1")
     # The host lets us out after that and 3.55 s more: not before the engine does.
-    assert 2.4 <= seconds <= 60.0
+    assert seconds == 5.0          # as the original's game tells it
     assert point != (0.0, 0.0, 0.0)
+
+
+@pytest.mark.parametrize("tunnel", [False, True], ids=["button", "sequence"])
+def test_a_warp_inside_our_own_region_is_told_once_each_time(game, tunnel):
+    told = _Told()
+    match = _match(game, told)
+    match.tick(time.monotonic())
+    ship = match.player_ship
+    for count in (1, 2):
+        _go(match, "Systems.Albirea.Albirea3", tunnel)
+        assert _run(match, 60.0, lambda: net_warp._sequence(ship) is None
+                    and _set_of(ship) == "Albirea3")
+        warps = told.session.warps()
+        assert len(warps) == count
+        assert warps[-1][:2] == (match.own_id, "Albirea3")
+        assert warps[-1][3] == 5.0
 
 
 def test_another_ship_leaves_and_comes_back_to_our_region(game):
