@@ -240,6 +240,13 @@ def torpedo_type(system_id: int, slot: int) -> bytes:
             .i32(system_id).i32(system_id).u8(slot).bytes())
 
 
+def target_changed(ship_id: int, previous_id: int) -> bytes:
+    """[0D][class 0x10C][event 0x800058][source 0][our ship][the target
+    before, 0 none]. The new target is not said."""
+    return (Writer().u8(0x0D).i32(0x10C).i32(0x800058).i32(0).i32(ship_id)
+            .i32(previous_id).bytes())
+
+
 def _aim(w: Writer, point):
     """A point on a ship: direction from its centre and distance as a part of
     its radius, in four bytes."""
