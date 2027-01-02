@@ -74,6 +74,11 @@ class Weapons:
         self.held = {}              # system id we told the host we hold: our target then
         self._aimed_part = {}       # and the part of it we were aiming at then
         self._parts = part_numbers(world.player_ship)
+        # A new ship's phasers are on medium in the original, and the host
+        # takes that until it is told of a change. The engine's are on high.
+        phasers = world.player_ship.GetPhaserSystem()
+        if phasers is not None:
+            phasers.SetPowerLevel(App.PhaserSystem.PP_MEDIUM)
         self._level, self._ammo = self._settings()  # as the ship was made
 
     def _settings(self):

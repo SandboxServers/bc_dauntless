@@ -44,7 +44,7 @@ def join(address: str, name: str, password: str = "") -> Client:
     client = connect(address, name, password)
     until = time.monotonic() + JOIN_LIMIT_S
     while client.state != "in game":
-        client.update()
+        client.events = client.update()     # kept for the world
         if client.state == "closed":
             raise RuntimeError("could not join %s: %s" % (address, client.reason))
         if time.monotonic() > until:

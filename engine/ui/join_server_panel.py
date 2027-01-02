@@ -261,7 +261,8 @@ class JoinServerPanel(Panel):
 
     def _pump(self) -> None:
         client = self._client
-        client.update()
+        # Kept for the world: what came with the host's settings is news to it.
+        client.events = client.update()
         if client.state == "in game":
             self._client = None
             self._stop_search()
