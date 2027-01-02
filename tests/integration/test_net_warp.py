@@ -391,3 +391,45 @@ def test_a_match_has_no_shuttle_traffic_of_our_own():
     feature._shuttles_again()
     assert shuttle_service.enabled()
 
+
+
+def _draws(numbers):
+    left = iter(numbers)
+    return lambda *_: next(left)
+
+
+def test_our_exit_is_drawn_in_a_region_the_warp_itself_builds(game, monkeypatch):
+    """Two who warped to a single-player system came out on its one fixed point;
+    the first of them told the host (0, 0, 0)."""
+    told = _Told()
+    match = _match(game, told)
+    match.tick(1.0)
+    told.session.sent.clear()
+    assert App.g_kSetManager.GetSet("Beol1") is None
+    monkeypatch.setattr(net_warp.random, "randrange",
+                        _draws([150, 60, 130] * 10))
+    _go(match, "Systems.Beol.Beol1", True)
+    assert _run(match, 60.0, lambda: _set_of(match.player_ship) == "Beol1")
+    _run(match, 8.0)
+    (_, region, point, _), = told.session.warps()
+    assert region == "Beol1"
+    assert point == pytest.approx((50.0, -40.0, 30.0))
+    at = match.player_ship.GetWorldLocation()
+    assert (at.x, at.y, at.z) == pytest.approx(point, abs=0.5)
+
+
+def test_an_exit_with_somebody_on_it_is_drawn_again(game, monkeypatch):
+    told = _Told()
+    match = _match(game, told)
+    told.ships[OTHER] = _other()
+    told.events = [("ship", told.ships[OTHER])]
+    match.tick(1.0)
+    other = match.ships[OTHER]
+    other.SetTranslateXYZ(50.0, -40.0, 30.0)
+    other.UpdateNodeOnly()
+    pSet = other.GetContainingSet()
+    monkeypatch.setattr(net_warp.random, "randrange",
+                        _draws([150, 60, 130, 110, 110, 110]))
+    net_warp._draw_exit(pSet, "Player Start", match.player_ship)
+    at = pSet.GetObject("Player Start").GetWorldLocation()
+    assert (at.x, at.y, at.z) == pytest.approx((10.0, 10.0, 10.0))
