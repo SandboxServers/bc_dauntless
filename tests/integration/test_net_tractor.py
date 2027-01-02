@@ -267,19 +267,89 @@ def test_a_destroyed_emitter_ends_it(match):
     assert not m.held
 
 
-def test_our_battery_all_but_empty_ends_our_beam(match):
-    m = match(ours="Vorcha", theirs="Sovereign", at=(0.0, 30.0, 0.0))
+def _ours_on_theirs(match, ours="Vorcha", at=(0.0, 30.0, 0.0)):
+    """We hold the other player, who sits at the origin."""
+    m = match(ours=ours, theirs="Sovereign", at=at)
     _place(m.theirs, (0.0, 0.0, 0.0))
     m.ours.SetAlertLevel(App.ShipClass.RED_ALERT)
     m.ours.SetTarget("Them")
     system = m.ours.GetTractorBeamSystem()
     system.TurnOn()
+    m.run(DT, fly=False)
+    return m, system, m.ours.GetPowerSubsystem()
+
+
+@pytest.mark.parametrize("ours, kept, cut", [
+    ("Vorcha", 950.0, 850.0),           # main battery 100000
+    ("Sovereign", 1900.0, 1750.0),      # 200000
+])
+def test_our_battery_all_but_empty_ends_our_beam(match, ours, kept, cut):
+    m, system, power = _ours_on_theirs(match, ours)
     system.StartFiring(m.theirs)
     m.run(0.2)
-    power = m.ours.GetPowerSubsystem()
     assert system.IsFiring()
+    power.SetMainBatteryPower(kept)
+    m.run(DT, fly=False)
+    assert system.IsFiring()
+    power.SetMainBatteryPower(cut)
+    m.run(0.05, fly=False)
+    assert not system.IsFiring()
+
+
+def test_a_cut_beam_stays_off_while_the_order_stands(match):
+    m, system, power = _ours_on_theirs(match)
+    system.StartFiring(m.theirs)
+    m.run(0.2)
     power.SetMainBatteryPower(850.0)
     m.run(0.05, fly=False)
+    power.SetMainBatteryPower(50000.0)
+    m.run(2.0, fly=False)
+    assert system.IsEngaged() and not system.IsFiring()
+    system.StopFiring()
+    m.run(DT, fly=False)
+    system.StartFiring(m.theirs)
+    m.run(0.2, fly=False)
+    assert system.IsFiring()
+
+
+def test_no_beam_starts_on_a_nearly_flat_battery(match):
+    m, system, power = _ours_on_theirs(match)
+    power.SetMainBatteryPower(4000.0)
+    m.run(DT, fly=False)
+    system.StartFiring(m.theirs)
+    assert not system.IsFiring()            # not even for one step
+    power.SetMainBatteryPower(8000.0)
+    m.run(1.0, fly=False)
+    assert not system.IsFiring()
+    system.StopFiring()
+    power.SetMainBatteryPower(6000.0)
+    m.run(DT, fly=False)
+    system.StartFiring(m.theirs)
+    m.run(0.2, fly=False)
+    assert system.IsFiring()
+
+
+@pytest.mark.parametrize("ahead", [10.0, 20.0, 80.0])
+def test_a_forward_projector_takes_a_level_ship_ahead(match, ahead):
+    """The Vorcha's is 0.18 below its centre and its arc ends level."""
+    m, system, _ = _ours_on_theirs(match, at=(0.0, -ahead, 0.0))
+    system.StartFiring(m.theirs)
+    m.run(0.1, fly=False)
+    assert system.IsFiring()
+
+
+def test_well_above_the_arc_is_still_refused(match):
+    m, system, _ = _ours_on_theirs(match, at=(0.0, -20.0, -1.0))
+    system.StartFiring(m.theirs)
+    m.run(0.1, fly=False)
+    assert not system.IsFiring()
+
+
+def test_the_arc_is_the_engines_own_once_the_match_is_left(match):
+    m, system, _ = _ours_on_theirs(match, at=(0.0, -20.0, 0.0))
+    features.call("stopped")
+    system.StartFiring(m.theirs)
+    m.run(0.1, fly=False)
     assert not system.IsFiring()
 
 

@@ -68,9 +68,10 @@ Vec3 _resolve_bank_aim_world(Mirror& m, int64_t bank, int64_t target,
 Vec3 _resolve_bank_aim_world_at(Mirror& m, int64_t bank, const Vec3& target_pos,
                                 bool use_memo);
 
-// weapon_subsystems._emitter_in_arc (F9). `aim` is a world vector.
+// weapon_subsystems._emitter_in_arc (F9). `aim` is a world vector;
+// `pitch_slack` widens the height arc (a match's tractor, tractor_force.h).
 bool _emitter_in_arc(const Mirror& m, int64_t emitter, int64_t ship,
-                     const Vec3& aim);
+                     const Vec3& aim, double pitch_slack = 0.0);
 
 // THE ONE IMPLEMENTATION over its inputs (C runtime phase 2 Task 11 fix
 // round 1): the kernels' _emitter_in_arc / _emitter_forward_world /
@@ -84,7 +85,8 @@ bool _emitter_in_arc(const Mirror& m, int64_t emitter, int64_t ship,
 // tests/fixtures/weapon_geometry_vectors.json.gz. `rot` is a row-major 3x3, or
 // nullptr for no ship (the body direction un-rotated). No throw.
 Vec3 emitter_world_direction(const SubsystemRow& e, const double* rot);
-bool emitter_in_arc(const SubsystemRow& e, const double* rot, const Vec3& aim);
+bool emitter_in_arc(const SubsystemRow& e, const double* rot, const Vec3& aim,
+                    double pitch_slack = 0.0);
 bool within_range(const Vec3& sp, const Vec3& tp, double max_range_gu);
 
 // weapon_subsystems._emitter_forward_world with skew=False.

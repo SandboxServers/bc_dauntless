@@ -184,11 +184,11 @@ Vec3 _resolve_bank_aim_world_at(Mirror& m, int64_t bank, const Vec3& target_pos,
 // ── weapon_subsystems.py:167 _emitter_in_arc (K1M F9) ───────────────────────
 
 bool _emitter_in_arc(const Mirror& m, int64_t emitter, int64_t ship,
-                     const Vec3& aim) {
+                     const Vec3& aim, double pitch_slack) {
     const SubsystemRow& e = sub(m, emitter);
     const double* rot = nullptr;
     if (ship != -1) rot = xform(m, obj(m, ship)).rot;
-    return emitter_in_arc(e, rot, aim);
+    return emitter_in_arc(e, rot, aim, pitch_slack);
 }
 
 // ── weapon_subsystems.py:138 _emitter_world_direction (CalculateRoughDirection)
@@ -202,7 +202,8 @@ Vec3 emitter_world_direction(const SubsystemRow& e, const double* rot) {
 // ── The firing arc over its inputs (the one implementation: the kernels'
 // _emitter_in_arc above and the SDK methods' C front-ends) ─────────────────
 
-bool emitter_in_arc(const SubsystemRow& e, const double* rot, const Vec3& aim) {
+bool emitter_in_arc(const SubsystemRow& e, const double* rot, const Vec3& aim,
+                    double pitch_slack) {
     // _emitter_world_direction
     const Vec3 world_dir = emitter_world_direction(e, rot);
 
@@ -231,7 +232,8 @@ bool emitter_in_arc(const SubsystemRow& e, const double* rot, const Vec3& aim) {
     const double c = e._arc_height_lo, d = e._arc_height_hi;
     const double pitch_lo = (d < c) ? d : c, pitch_hi = (d < c) ? c : d;
     const auto holds = [&](double y, double p) {
-        return (yaw_lo <= y && y <= yaw_hi) && (pitch_lo <= p && p <= pitch_hi);
+        return (yaw_lo <= y && y <= yaw_hi) &&
+               (pitch_lo - pitch_slack <= p && p <= pitch_hi + pitch_slack);
     };
     if (holds(yaw, pitch)) return true;
     // Some stock arcs reach past straight up or straight down (CardHybrid

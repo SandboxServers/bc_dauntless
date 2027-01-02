@@ -984,9 +984,11 @@ bool Walker::tractor_can_engage(int64_t ship, int64_t target) const {
 // aim_world = _resolve_bank_aim_world(emitter, target);
 // _emitter_in_arc(emitter, ship, aim_world)
 bool Walker::tractor_bears(int64_t beam, int64_t ship, int64_t target) {
-    if (tractor_match().on && tractor_match().vetoed.count(beam)) return false;
+    const bool match = tractor_match().on;
+    if (match && tractor_match().vetoed.count(beam)) return false;
     const Vec3 aim = _resolve_bank_aim_world(m_, beam, target, s_.use_memo);
-    return _emitter_in_arc(m_, beam, ship, aim);
+    return _emitter_in_arc(m_, beam, ship, aim,
+                           match ? kTractorMatchPitchSlack : 0.0);
 }
 
 // emitter.Fire(target, offset): the mixin's _fire_decide (CanFire, then the
@@ -1148,7 +1150,12 @@ Walker::Outcome Walker::decide_beam(int64_t bank, int64_t target) {
     const Vec3 aim = target != -1
                          ? _resolve_bank_aim_world(m_, bank, target, s_.use_memo)
                          : _resolve_aim_world(m_, ship, -1);
-    if (!_emitter_in_arc(m_, bank, ship, aim)) return o;
+    // A match widens a tractor projector's arc, here as in tractor_bears.
+    const bool widened = tractor_match().on &&
+                         subrow(bank)->weapon_kind == kTractorBeam;
+    if (!_emitter_in_arc(m_, bank, ship, aim,
+                         widened ? kTractorMatchPitchSlack : 0.0))
+        return o;
     o.what = Outcome::What::Fire;
     o.d.shape = K1Decision::Shape::Beam;
     o.d.was_firing = subrow(bank)->weapon()._firing != 0;
