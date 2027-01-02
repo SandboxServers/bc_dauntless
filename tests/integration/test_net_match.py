@@ -161,6 +161,10 @@ class _Wire:
         self.sent.append(message)
 
 
+def _fire(sent):
+    return [m for m in sent if m[0] != 0x0D]     # not the target told
+
+
 def _armed(region, **kwargs):
     """A match with our ship and one other ship 20 ahead of it."""
     told = _Told()
@@ -185,7 +189,7 @@ def test_held_phasers_are_told_once_and_let_go_once(region):
     match.weapons.tell()
     system.StopFiring()
     match.weapons.tell()
-    start, stop = [msg.parse_fire(m) for m in told.session.sent]
+    start, stop = [msg.parse_fire(m) for m in _fire(told.session.sent)]
     assert (start.opcode, start.weapon, start.target) == (
         msg.START_FIRING,
         match.own_id + match.weapons._parts[system.GetName()], 0x4003FFFF)
@@ -206,7 +210,7 @@ def test_a_new_target_stops_held_phasers_as_the_original_does(region):
     ours.SetTarget(match.ships[0x4007FFFF].GetName())
     match.weapons.tell()
     match.weapons.tell()
-    assert [msg.parse_fire(m).opcode for m in told.session.sent] == [msg.STOP_FIRING]
+    assert [m[0] for m in _fire(told.session.sent)] == [msg.STOP_FIRING]
     assert not system.IsFiring()
     system.StartFiring(match.ships[0x4007FFFF])     # the next press
     match.weapons.tell()

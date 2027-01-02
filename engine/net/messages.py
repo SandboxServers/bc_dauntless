@@ -228,16 +228,23 @@ _ONE_BYTE_EVENT, _PHASER_LEVEL_EVENT = 0x105, 0x008000E0
 _TORPEDO_TYPE_EVENT = 0x008000FE
 
 
-def phaser_level(ship_id: int, system_id: int, level: int) -> bytes:
-    """[12][class][event][ship][phaser system][0 low, 1 medium, 2 high]"""
+def phaser_level(system_id: int, level: int) -> bytes:
+    """[12][class][event][0][phaser system][0 low, 1 medium, 2 high]"""
     return (Writer().u8(0x12).i32(_ONE_BYTE_EVENT).i32(_PHASER_LEVEL_EVENT)
-            .i32(ship_id).i32(system_id).u8(level).bytes())
+            .i32(0).i32(system_id).u8(level).bytes())
 
 
 def torpedo_type(system_id: int, slot: int) -> bytes:
     """[1B][class][event][tube system][tube system][place in its ammunition]"""
     return (Writer().u8(0x1B).i32(_ONE_BYTE_EVENT).i32(_TORPEDO_TYPE_EVENT)
             .i32(system_id).i32(system_id).u8(slot).bytes())
+
+
+def target_changed(ship_id: int, previous_id: int) -> bytes:
+    """[0D][class 0x10C][event 0x800058][source 0][our ship][the target
+    before, 0 none]. The new target is not said."""
+    return (Writer().u8(0x0D).i32(0x10C).i32(0x800058).i32(0).i32(ship_id)
+            .i32(previous_id).bytes())
 
 
 def _aim(w: Writer, point):
