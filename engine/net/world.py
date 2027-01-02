@@ -80,7 +80,17 @@ class World:
         self.weapons = weapons.Weapons(self)
         for told in client.ships.values():      # those already there
             self._make(told)
-        client.events.clear()
+        self._keep_what_is_news()
+
+    def _keep_what_is_news(self):
+        """What came while we got in is for the first tick: torpedoes in
+        flight, holes, health. Not what is made above, nor a round that was
+        over before we arrived."""
+        events = self.client.events
+        past = max((i + 1 for i, e in enumerate(events) if e[0] == "restart"),
+                   default=0)
+        events[:] = [e for e in events[past:] if not (
+            e[0] == "ship" and e[1].object_id in self.client.ships)]
 
     # -- the others ---------------------------------------------------------
 
