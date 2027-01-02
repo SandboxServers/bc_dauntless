@@ -17,8 +17,11 @@ PART_SIZE = 412                 # a part with its header, as stock sends
 UNSPLIT_MAX = 480               # the longest message seen whole from stock
 CONNECT_RETRY_S = 1.0
 CONNECT_LIMIT_S = 30.0
-RESEND_S = 1.0
-RESEND_LIMIT = 8
+# An unacknowledged message goes again after 1, 2, 3, 4 and 5 seconds, then 1
+# again; after six minutes it is given up. It never ends the connection.
+RESEND_STEP_S = 1.0
+RESEND_LONGEST_S = 5.0
+GIVE_UP_S = 360.0
 QUIET_LIMIT_S = 10.0
 SILENCE_LIMIT_S = 45.0
 INBOX_MAX = 512
@@ -72,7 +75,7 @@ class Session:
         self._clock = clock
         self._sock = None
         self._out = []              # transport messages for the next packet
-        self._pending = {}          # (low, number, part) -> [bytes, sent, tries]
+        self._pending = {}          # (low, number, part) -> [bytes, sent, wait, first]
         self._game_number = 0
         self._low_number = 0
         self._expected = 0          # next game number due from the host
@@ -151,7 +154,8 @@ class Session:
         self._sent = self._clock()
 
     def _queue_pending(self, key, message):
-        self._pending[key] = [message, self._clock(), 1]
+        now = self._clock()
+        self._pending[key] = [message, now, RESEND_STEP_S, now]
         self._queue(message)
 
     def _queue_low(self, kind: int, body: bytes):
@@ -229,14 +233,15 @@ class Session:
         if now - self._heard > SILENCE_LIMIT_S:
             self.close("the host went silent")
             return got
-        for entry in self._pending.values():
-            if now - entry[1] < RESEND_S:
-                continue
-            if entry[2] > RESEND_LIMIT:
-                self.close("the host stopped acknowledging messages")
-                return got
-            entry[1], entry[2] = now, entry[2] + 1
-            self._queue(entry[0])
+        for key, entry in list(self._pending.items()):
+            message, sent, wait, first = entry
+            if now - first >= GIVE_UP_S:
+                del self._pending[key]
+            elif now - sent >= wait:
+                entry[1] = now
+                entry[2] = (wait + RESEND_STEP_S if wait < RESEND_LONGEST_S
+                            else RESEND_STEP_S)
+                self._queue(message)
         self._flush()
         if now - self._sent >= QUIET_LIMIT_S:
             self._queue(bytes([T_NOTHING]))
