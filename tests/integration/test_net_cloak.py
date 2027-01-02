@@ -13,6 +13,7 @@ from engine.net.client import Client
 from engine.net.features import cloak
 from engine.net.session import Session
 
+from engine.core.game import Mission
 from tests.integration.test_net_match import (
     SERVER_DIR, _Told, _Wire, _ship, region, server)          # noqa: F401
 
@@ -175,3 +176,42 @@ def test_our_beams_let_go_of_a_ship_that_cloaks(region):
     match.weapons.tell()
     print("after their cloak: firing", system.IsFiring(),
           "target", ours.GetTarget())
+
+
+def _ordered(region):
+    """Our Bird of Prey in a match that has been started, and its device."""
+    from engine.appc import weapon_config
+    told, match, _ = _match(region)
+    cloak.started(match, Mission())
+    ship = match.player_ship
+    device = ship.GetCloakingSubsystem()
+    shown = lambda: weapon_config.read_weapon_config(ship)["cloak_on"]    # noqa: E731
+    order = lambda: weapon_config.toggle_cloak(ship)            # noqa: E731
+    return told, match, device, shown, order
+
+
+def _bits(told):
+    return [msg.parse_state(m).cloaked for m in told.session.sent
+            if m[0] == msg.STATE_UPDATE and m[9] == msg.F_CLOAK]
+
+
+def test_a_cloak_dropped_for_want_of_power_fades(region):
+    told, match, device, shown, order = _ordered(region)
+    try:
+        order()
+        _run(8.0)
+        cloak.tick(match, 5.0, 5.0)
+        assert device.IsCloaked()
+        power = match.player_ship.GetPowerSubsystem()
+        device.CLOAK_RESERVE_DRAIN_PER_SECOND = 1.0e9
+        power.SetBackupBatteryPower(0.0)
+        for _ in range(120):
+            _run(1.0 / 60)
+            if not device.IsCloaked():
+                break
+        assert device.IsDecloaking() and not device.IsTryingToCloak()
+        assert 0.9 < device.GetTransitionFraction() <= 1.0
+        _run(8.0)
+        assert not device.IsDecloaking() and not device.IsCloaked()
+    finally:
+        cloak.stopped()
