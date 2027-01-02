@@ -130,3 +130,17 @@ def test_the_host_changing_collision_damage_is_taken(match):
     assert match.client.settings.collision_damage is False
     _hear(match, bytes.fromhex("1621"))
     assert match.client.settings.collision_damage is True
+
+
+def test_their_phaser_level_is_taken(match):
+    other = match.ships[OTHER]
+    phasers = other.GetPhaserSystem()
+    assert phasers.GetPowerLevel() != 0
+    _hear(match, msg.phaser_level(_id(other, OTHER, phasers), 0))
+    assert phasers.GetPowerLevel() == 0
+
+
+def test_our_phaser_level_names_no_source_object(match):
+    told = msg.phaser_level(OWN + 3, 0)
+    assert told[9:13] == bytes(4)
+    assert told[13:17] == (OWN + 3).to_bytes(4, "little")

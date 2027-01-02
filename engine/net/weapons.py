@@ -94,7 +94,7 @@ class Weapons:
             number = self._parts.get(level[0].GetName())
             if number:
                 session.send(msg.phaser_level(
-                    self.world.own_id, self.world.own_id + number, level[1]))
+                    self.world.own_id + number, level[1]))
         if ammo and self._ammo and ammo[1] != self._ammo[1]:
             number = self._parts.get(ammo[0].GetName())
             if number:

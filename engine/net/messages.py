@@ -228,10 +228,10 @@ _ONE_BYTE_EVENT, _PHASER_LEVEL_EVENT = 0x105, 0x008000E0
 _TORPEDO_TYPE_EVENT = 0x008000FE
 
 
-def phaser_level(ship_id: int, system_id: int, level: int) -> bytes:
-    """[12][class][event][ship][phaser system][0 low, 1 medium, 2 high]"""
+def phaser_level(system_id: int, level: int) -> bytes:
+    """[12][class][event][0][phaser system][0 low, 1 medium, 2 high]"""
     return (Writer().u8(0x12).i32(_ONE_BYTE_EVENT).i32(_PHASER_LEVEL_EVENT)
-            .i32(ship_id).i32(system_id).u8(level).bytes())
+            .i32(0).i32(system_id).u8(level).bytes())
 
 
 def torpedo_type(system_id: int, slot: int) -> bytes:

@@ -17,8 +17,9 @@ player alone, about that player's own ship. They are kept on the client, as
 they may come before the match is shown, and put on the ship again where the
 engine would turn its systems on.
 
-Another player's choice of torpedo is passed on too:
+Another player's choices of torpedo and phaser level are passed on too:
 
+    [12][class][event][0][phaser system][0 low, 1 medium, 2 high]
     [1B][class][event][tube system][tube system][place in its ammunition u8]
 """
 
@@ -27,7 +28,7 @@ from engine.net.codec import CodecError, Reader, Writer
 from engine.net.messages import CREATE, CREATE_PLAYER, parse_create
 
 OPCODE = 0x0A
-TORPEDO_TYPE = 0x1B
+PHASER_LEVEL, TORPEDO_TYPE = 0x12, 0x1B
 EVENT_CLASS, EVENT_CODE = 0x104, 0x8000DD
 
 _NEVER_TOLD = ("hull", "power", "torpedo", "cloak")
@@ -131,9 +132,22 @@ def _load(world, event):
         found[1].SetAmmoType(slot, 0)
 
 
+def _phaser_level(client, m: bytes):
+    r = Reader(m[13:])
+    client.events.append(("phaser level", r.i32(), r.u8()))
+
+
+def _set_level(world, event):
+    _, system_id, level = event
+    found = _named(world, system_id)
+    if found is not None and hasattr(found[1], "SetPowerLevel"):
+        found[1].SetPowerLevel(level)
+
+
 MESSAGES = {OPCODE: _switch, TORPEDO_TYPE: _torpedo_type,
+            PHASER_LEVEL: _phaser_level,
             CREATE: _new_ship, CREATE_PLAYER: _new_ship}
-EVENTS = {"torpedo type": _load,
+EVENTS = {"torpedo type": _load, "phaser level": _set_level,
           "switch": lambda world, event: put(world, event[1], event[2])}
 
 
