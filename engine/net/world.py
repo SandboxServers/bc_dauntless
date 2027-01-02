@@ -13,7 +13,7 @@ import App
 
 from engine.net import features, health, messages as msg, ship_state, weapons
 from engine.net.codec import CodecError
-from engine.net.features import maps
+from engine.net.features import maps, switches
 
 SEND_S = 0.1                # a client's own movement, ten times a second
 WHOLE_S = 1.0               # with a whole position once a second
@@ -112,6 +112,7 @@ class World:
         if phasers is not None:
             phasers.SetPowerLevel(App.PhaserSystem.PP_MEDIUM)
         self.ships[told.object_id] = pShip
+        switches.made(self, told.object_id, pShip, told.systems)
         self._place(pShip, told)
 
     def _place(self, pShip, told: msg.ShipCreate):

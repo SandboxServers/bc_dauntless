@@ -17,6 +17,8 @@ player alone, about that player's own ship. They are kept on the client, as
 they may come before the match is shown, and put on the ship again where the
 engine would turn its systems on.
 
+What was set before we saw a ship is in its create message (made).
+
 Another player's choices of torpedo and phaser level are passed on too:
 
     [12][class][event][0][phaser system][0 low, 1 medium, 2 high]
@@ -76,6 +78,30 @@ def _new_ship(client, m: bytes):
             if 0 < system_id - ship.object_id < 0x100:
                 del _switched(client)[system_id]
     return False                    # the client reads it
+
+
+def made(world, object_id, ship, block):
+    """What a ship's create message says is set on it. One who joins late, or
+    is given a ship again, hears of it nowhere else."""
+    try:
+        states = ship_state.read_systems(ship_state.shape(ship), block)
+    except CodecError:
+        return                      # another install's ship: as it was made
+    numbers = weapons.part_numbers(ship)
+    have = health.subsystems(ship)
+    for kind, name, on, setting in states:
+        system = have.get(name)
+        if system is None:
+            continue
+        if kind == "phaser" and setting <= 2:
+            system.SetPowerLevel(setting)
+        elif kind == "torpedo" and setting < system.GetNumAmmoTypes():
+            system.SetAmmoType(setting, 0)
+        if not on and kind not in _NEVER_TOLD and name in numbers:
+            # A switch told since the create has the last word.
+            if not _switched(world.client).setdefault(
+                    object_id + numbers[name], False):
+                _turn(system, False)
 
 
 def _turn(system, on):
