@@ -130,8 +130,14 @@ def read_weapon_config(ship) -> dict:
     phaser_intensity = "Full"
     if has_phasers:
         try:
-            if phasers.GetPowerLevel() == PhaserSystem.PP_LOW:
+            from engine.net import mission as net_mission
+            level = phasers.GetPowerLevel()
+            if level == PhaserSystem.PP_LOW:
                 phaser_intensity = "Light"
+            elif level == PhaserSystem.PP_MEDIUM and net_mission.running():
+                # A ship in a match is made on medium. The toggle offers
+                # only Light and Full, as the original's button does.
+                phaser_intensity = "Medium"
         except Exception:
             phaser_intensity = "Full"
 
