@@ -72,3 +72,37 @@ def test_with_nothing_to_say_it_speaks_every_five_seconds():
     _run(session, line, now, 20)
     assert [at for at, m in line.sent] == [105.0, 110.0, 115.0, 120.0]
     assert {m for _, m in line.sent} == {b"\x02"}
+
+
+def test_a_game_that_stood_still_too_long_says_goodbye_on_waking():
+    session, line, now = _connected()
+    _run(session, line, now, 2)
+    now[0] += 60.0                      # the game stands still
+    line.host_talks()                   # what had piled up
+    woke, before = now[0], len(line.sent)
+    session.update()
+    while session.state == "connected":
+        now[0] += STEP
+        session.send(b"\x1cwhere we are", reliable=False)
+        session.update()
+    said = line.sent[before:]
+    assert [m[0] for _, m in said] == [0x05]
+    assert 1.8 <= said[0][0] - woke < 1.8 + 2 * STEP
+    assert session.reason == "the connection timed out"
+
+
+def test_a_shorter_stand_still_changes_nothing():
+    session, line, now = _connected()
+    now[0] += 36.0
+    line.host_talks()
+    session.update()
+    _run(session, line, now, 5)
+    assert session.state == "connected"
+
+
+def test_a_woken_player_can_still_leave_by_hand():
+    session, line, now = _connected()
+    now[0] += 60.0
+    session.update()
+    session.leave()
+    assert line.sent[-1][1][0] == 0x05 and session.reason == "left the game"

@@ -24,6 +24,9 @@ RESEND_LONGEST_S = 5.0
 GIVE_UP_S = 360.0
 QUIET_LIMIT_S = 5.0
 SILENCE_LIMIT_S = 45.0
+# A game that stood still past the silence limit has been dropped by the host
+# without a word. The original says nothing on waking, then goodbye.
+WAKE_GOODBYE_S = 1.8
 INBOX_MAX = 512
 
 T_IDENTITY, T_ACK, T_NOTHING, T_CONNECT = 0x00, 0x01, 0x02, 0x03
@@ -76,6 +79,7 @@ class Session:
         self._sock = None
         self._out = []              # transport messages for the next packet
         self._pending = {}          # (low, number, part) -> [bytes, sent, wait, first]
+        self._woke = None           # when we found we had been dropped
         self._game_number = 0
         self._low_number = 0
         self._expected = 0          # next game number due from the host
@@ -104,6 +108,8 @@ class Session:
 
     def leave(self, reason: str = "left the game"):
         """Say goodbye and close."""
+        if self._woke is not None:
+            self._out, self._woke = [], None    # the goodbye alone
         if self.state == "connected":
             self._queue_low(T_GOODBYE, bytes([self.player]) + self._local_ip)
             self._flush()
@@ -142,6 +148,8 @@ class Session:
         self._out.append(message)
 
     def _flush(self):
+        if self._woke is not None:
+            self._out = []          # dropped: nothing but the goodbye
         if not self._out or self._sock is None:
             return
         first = 0xFF if self.state == "connecting" else self.player
@@ -207,6 +215,11 @@ class Session:
         if self.state in ("idle", "closed"):
             return got
         now = self._clock()
+        # The host drops whoever it has not heard for its silence limit, and
+        # tells them nothing: only our own standing still shows it.
+        if (self.state == "connected" and self._woke is None
+                and now - self._sent > SILENCE_LIMIT_S):
+            self._woke = now
         while self.state != "closed":
             try:
                 data = self._sock.recv(2048)
@@ -229,6 +242,10 @@ class Session:
                 self.close("no answer from the host")
             elif now - self._connected_at >= CONNECT_RETRY_S:
                 self._send_connect(now)
+            return got
+        if self._woke is not None:
+            if now - self._woke >= WAKE_GOODBYE_S:
+                self.leave("the connection timed out")
             return got
         if now - self._heard > SILENCE_LIMIT_S:
             self.close("the host went silent")
